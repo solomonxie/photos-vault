@@ -560,7 +560,7 @@ function route(redraw = false) {
 // ----------------------------------------------------------------- shell
 
 function searchBox() {
-  const input = h('input', { class: 'search', type: 'search', placeholder: t('searchPlaceholder') });
+  const input = h('input', { class: 'search', type: 'search', autocomplete: 'off', placeholder: t('searchPlaceholder') });
   const list = h('div', { class: 'suggest', hidden: true });
   const go = (hash: string) => {
     list.hidden = true;

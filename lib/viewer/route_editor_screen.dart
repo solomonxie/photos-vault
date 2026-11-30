@@ -899,6 +899,7 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
                 children: [
                   Expanded(
                     child: CupertinoSearchTextField(
+                      autocorrect: false,
                       key: const ValueKey('routePlaceSearch'),
                       controller: _query,
                       autofocus: true,

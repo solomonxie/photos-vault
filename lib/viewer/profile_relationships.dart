@@ -200,6 +200,7 @@ class _ProfileRelationshipsState extends State<ProfileRelationships> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
           child: CupertinoSearchTextField(
+            autocorrect: false,
             key: const ValueKey('relationshipSearch'),
             controller: _search,
             placeholder: l10n.profileRelationshipsSearch(_ranked.length),

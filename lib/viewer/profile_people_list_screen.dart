@@ -59,6 +59,7 @@ class _ProfilePeopleListScreenState extends State<ProfilePeopleListScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: CupertinoSearchTextField(
+                autocorrect: false,
                 key: const ValueKey('profilePeopleSearch'),
                 controller: _search,
                 placeholder: l10n.profileRelationshipsSearch(

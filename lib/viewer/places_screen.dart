@@ -477,6 +477,7 @@ class _PlacesScreenState extends State<PlacesScreen> {
               children: [
                 Expanded(
                   child: CupertinoSearchTextField(
+                    autocorrect: false,
                     key: const ValueKey('placesSearch'),
                     controller: _search,
                     placeholder: l10n.placesSearch,
@@ -961,6 +962,7 @@ class _AddPlaceSheetState extends State<_AddPlaceSheet> {
                   children: [
                     Expanded(
                       child: CupertinoSearchTextField(
+                        autocorrect: false,
                         key: const ValueKey('travelPlaceSearch'),
                         controller: _query,
                         autofocus: true,
