@@ -1,3 +1,6 @@
+import 'dart:isolate';
+import 'dart:typed_data';
+
 import '../settings/backup_targets_store.dart';
 import '../storage/asset_record_store.dart';
 import '../storage/bucket_object.dart';
@@ -44,13 +47,27 @@ class HiddenBucketScan {
       keys,
       known: {for (final e in album.entries) e.objectKey},
     );
-    if (entries.isEmpty) return 0;
+    return add(keys, entries);
+  }
+
+  /// Merges [found] into the index as it stands now, so any phone reads
+  /// them from it instead of scanning. Best-effort: a full or unreachable
+  /// index writes nothing and the next open finds them again.
+  Future<int> add(AlbumKeys keys, List<IndexEntry> found) async {
+    if (found.isEmpty) return 0;
+    final album = await bucket.readAlbum(keys);
+    final have = {for (final e in album.entries) e.objectKey};
+    final fresh = [
+      for (final e in found)
+        if (!have.contains(e.objectKey)) e,
+    ];
+    if (fresh.isEmpty) return 0;
     final written = await bucket.writeAlbum(
       keys: keys,
-      entries: [...album.entries, ...entries],
+      entries: [...album.entries, ...fresh],
       passphrases: await passphrases(),
     );
-    return written ? entries.length : 0;
+    return written ? fresh.length : 0;
   }
 
   /// [keys]' carriers in the bucket listing that aren't [known] (object
@@ -75,15 +92,16 @@ class HiddenBucketScan {
     final macKey = keys.carrier.macKey;
     final targets = {for (final t in await targetsStore.loadAll()) t.id: t};
 
-    final mine = [
-      for (final o in await store.listBucketObjects())
-        if (o.directory == 'originals' &&
-            nameBelongsTo(o.fileName, macKey) &&
-            !skip.contains(
-              carrierIdentity(vaultObjectKey('originals', o.fileName)),
-            ))
-          o,
-    ];
+    // Names only, matched off the UI isolate; just the few hits are
+    // turned into rows.
+    final hitKeys = await _matchInIsolate(
+      await store.bucketObjectKeys(folder: 'originals'),
+      macKey,
+      skip,
+    );
+    final mine = hitKeys.isEmpty
+        ? <BucketObject>[]
+        : await store.bucketObjectsAt(hitKeys);
     final bases = {for (final o in mine) _stemOf(o.fileName)};
     Future<IndexEntry?> one(BucketObject o) async {
       final stem = _stemOf(o.fileName);
@@ -161,3 +179,29 @@ class HiddenBucketScan {
     return {objectKey, '${objectKey.substring(0, dot)}.mov'};
   }
 }
+
+Set<String> _matchingNames(
+  List<String> keys,
+  Uint8List macKey,
+  Set<String> skip,
+) {
+  final hits = <String>{};
+  for (final key in keys) {
+    final slash = key.lastIndexOf('/');
+    final name = key.substring(slash + 1);
+    final dir = slash == -1 ? '' : key.substring(0, slash).split('/').last;
+    if (dir == 'originals' &&
+        nameBelongsTo(name, macKey) &&
+        !skip.contains(carrierIdentity(vaultObjectKey('originals', name)))) {
+      hits.add(key);
+    }
+  }
+  return hits;
+}
+
+// Top level, so the isolate closure captures only plain values, never the scan.
+Future<Set<String>> _matchInIsolate(
+  List<String> keys,
+  Uint8List macKey,
+  Set<String> skip,
+) => Isolate.run(() => _matchingNames(keys, macKey, skip));

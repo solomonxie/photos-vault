@@ -1511,9 +1511,63 @@ class AssetRecordStore {
     return {for (final r in rows) r['target_id'] as String};
   }
 
-  Future<List<BucketObject>> listBucketObjects() async {
+  Future<int> bucketObjectCount() async {
     final db = await _open();
-    final rows = await db.query(_bucketObjectTable);
+    return sqflite.Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM $_bucketObjectTable'),
+        ) ??
+        0;
+  }
+
+  /// Keys only, no objects built: for a pass over every name that keeps
+  /// the few that match, so tens of thousands of rows never become objects
+  /// on the UI isolate.
+  Future<List<String>> bucketObjectKeys({required String folder}) async {
+    final db = await _open();
+    final rows = await db.query(
+      _bucketObjectTable,
+      columns: ['key'],
+      where: 'key LIKE ?',
+      whereArgs: ['%$folder/%'],
+    );
+    return [for (final row in rows) row['key'] as String];
+  }
+
+  /// The rows, in every bucket, for these [keys].
+  Future<List<BucketObject>> bucketObjectsAt(Set<String> keys) async {
+    final db = await _open();
+    final found = <BucketObject>[];
+    final list = keys.toList();
+    for (var i = 0; i < list.length; i += 500) {
+      final part = list.sublist(i, (i + 500).clamp(0, list.length));
+      final rows = await db.query(
+        _bucketObjectTable,
+        where: 'key IN (${List.filled(part.length, '?').join(',')})',
+        whereArgs: part,
+      );
+      for (final row in rows) {
+        found.add(
+          BucketObject(
+            targetId: row['target_id'] as String,
+            key: row['key'] as String,
+            size: row['size'] as int,
+            lastModified: DateTime.fromMillisecondsSinceEpoch(
+              row['last_modified'] as int,
+            ),
+          ),
+        );
+      }
+    }
+    return found;
+  }
+
+  Future<List<BucketObject>> listBucketObjects({String? folder}) async {
+    final db = await _open();
+    final rows = await db.query(
+      _bucketObjectTable,
+      where: folder == null ? null : 'key LIKE ?',
+      whereArgs: folder == null ? null : ['%$folder/%'],
+    );
     return [
       for (final row in rows)
         BucketObject(

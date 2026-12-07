@@ -219,6 +219,22 @@ class VaultGallery {
       return cached;
     }
 
+    return _loadThumbnail(objectKey);
+  }
+
+  final _loading = <String, Future<Uint8List?>>{};
+
+  /// One bucket read per photo, however many tiles and the prefetch ask.
+  /// Kept in the store, not the cache: the cache evicts, and an evicted tile
+  /// would be fetched again for ever.
+  Future<Uint8List?> _loadThumbnail(String objectKey) =>
+      _loading[objectKey] ??= _fetchThumbnail(objectKey).whenComplete(() {
+        // A block: an arrow would return the removed future, and
+        // whenComplete would wait on the very future it completes.
+        _loading.remove(objectKey);
+      });
+
+  Future<Uint8List?> _fetchThumbnail(String objectKey) async {
     final prefix = await _fetchTilePrefix(objectKey);
     if (prefix == null) return null;
     final payload = payloadOfPrefix(prefix);
@@ -230,8 +246,33 @@ class VaultGallery {
     );
     if (opened == null) return null;
     _memory[objectKey] = opened;
-    await _cache.write(CachePool.thumbnail, keys, objectKey, opened);
+    await _store.writeThumbnail(keys, objectKey, opened);
     return opened;
+  }
+
+  bool _disposed = false;
+
+  /// Downloads the thumbnail of every [entries] photo this phone has
+  /// neither the carrier nor a kept thumbnail for, so the next open draws
+  /// from disk. Two at a time, leaving the tile queue to what is on
+  /// screen; stops when the album closes and resumes on the next open.
+  Future<void> prefetchThumbnails(List<IndexEntry> entries) async {
+    final all = [for (final e in entries) e.objectKey];
+    final have = {
+      ...await _store.carriersHeld(keys, all),
+      ...await _store.thumbnailsHeld(keys, all),
+    };
+    final todo = Queue<String>.of([
+      for (final key in all)
+        if (!have.contains(key)) key,
+    ]);
+    Future<void> worker() async {
+      while (!_disposed && todo.isNotEmpty) {
+        await _loadThumbnail(todo.removeFirst());
+      }
+    }
+
+    await Future.wait([worker(), worker()]);
   }
 
   /// The photo itself: the local carrier when this phone still holds one,
@@ -341,6 +382,7 @@ class VaultGallery {
   }
 
   void dispose() {
+    _disposed = true;
     _memory.clear();
     if (_ownsBucket) _bucket.close();
   }

@@ -7,6 +7,7 @@ import 'package:photos_vault/settings/backup_targets_store.dart';
 import 'package:photos_vault/settings/secure_store.dart';
 import 'package:photos_vault/vault/album_index.dart';
 import 'package:photos_vault/vault/bucket.dart';
+import 'package:photos_vault/vault/cache.dart';
 import 'package:photos_vault/vault/carrier.dart';
 import 'package:photos_vault/vault/cipher.dart';
 import 'package:photos_vault/vault/gallery.dart';
@@ -110,8 +111,12 @@ void main() {
   });
   tearDown(() => tempDir.deleteSync(recursive: true));
 
-  VaultGallery galleryOver() =>
-      VaultGallery(keys: keys, bucket: bucket, store: store);
+  VaultGallery galleryOver() => VaultGallery(
+    keys: keys,
+    bucket: bucket,
+    store: store,
+    cache: VaultCache(directory: () async => tempDir),
+  );
 
   IndexEntry entry() => IndexEntry(
     objectKey: _key,
@@ -129,6 +134,27 @@ void main() {
 
     expect(tile, equals(thumbnail));
     expect(remoteReads, 0, reason: 'the phone already had it');
+  });
+
+  test('prefetch keeps a bucket-only tile, so the next open needs no '
+      'network', () async {
+    objects['photos/$_key'] = carrierBytes();
+
+    await galleryOver().prefetchThumbnails([entry()]);
+    expect(remoteReads, 1);
+
+    final next = galleryOver();
+    expect(await next.thumbnail(_key), equals(thumbnail));
+    await next.prefetchThumbnails([entry()]);
+    expect(remoteReads, 1, reason: 'kept on disk, never fetched twice');
+  });
+
+  test('prefetch skips a photo this phone holds in full', () async {
+    await store.putCarrierBytes(keys, _key, carrierBytes());
+
+    await galleryOver().prefetchThumbnails([entry()]);
+
+    expect(remoteReads, 0);
   });
 
   test('the photo itself comes off the local carrier too', () async {

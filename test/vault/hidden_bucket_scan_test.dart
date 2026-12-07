@@ -183,6 +183,21 @@ void main() {
     );
   });
 
+  test('add merges found carriers into the index once', () async {
+    final a = record('photo:1');
+    final b = record('photo:2');
+    for (final r in [a, b]) {
+      remote.objects['photos-vault/originals/${hiddenBaseName(keys.carrier, r)}.jpg'] =
+          carrierFor(keys, r, DateTime(2024));
+    }
+    await list();
+
+    final found = await scan().find(keys);
+    expect(await scan().add(keys, found), 2);
+    expect(await scan().add(keys, found), 0);
+    expect((await bucket.readAlbum(keys)).entries, hasLength(2));
+  });
+
   test('an ordinary protocol name is not mistaken for a carrier', () async {
     final r = record('photo:1');
     remote.objects['photos-vault/originals/${ordinaryBaseName(r)}.jpg'] =

@@ -457,6 +457,26 @@ class VaultStore {
     }
   }
 
+  /// Which of [objectKeys] already have a kept thumbnail: one directory
+  /// listing, not a file check per photo.
+  Future<Set<String>> thumbnailsHeld(
+    AlbumKeys keys,
+    Iterable<String> objectKeys,
+  ) async {
+    try {
+      final names = <String>{};
+      await for (final entity in (await _pool(thumbnailsDir)).list()) {
+        if (entity is File) names.add(p.basename(entity.path));
+      }
+      return {
+        for (final key in objectKeys)
+          if (names.contains(_fileName(keys, key))) key,
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<Uint8List?> readThumbnail(AlbumKeys keys, String objectKey) async {
     try {
       final file = File(

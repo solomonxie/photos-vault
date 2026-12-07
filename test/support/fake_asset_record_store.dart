@@ -1244,9 +1244,25 @@ class FakeAssetRecordStore implements AssetRecordStore {
   };
 
   @override
-  Future<List<BucketObject>> listBucketObjects() async => [
-    for (final list in bucketObjects.values) ...list,
+  Future<List<BucketObject>> listBucketObjects({String? folder}) async => [
+    for (final list in bucketObjects.values)
+      for (final o in list)
+        if (folder == null || o.key.contains('$folder/')) o,
   ];
+
+  @override
+  Future<List<String>> bucketObjectKeys({required String folder}) async => [
+    for (final o in await listBucketObjects(folder: folder)) o.key,
+  ];
+
+  @override
+  Future<List<BucketObject>> bucketObjectsAt(Set<String> keys) async => [
+    for (final o in await listBucketObjects())
+      if (keys.contains(o.key)) o,
+  ];
+
+  @override
+  Future<int> bucketObjectCount() async => (await listBucketObjects()).length;
 
   @override
   Future<Set<String>> referencedKeys() async => {

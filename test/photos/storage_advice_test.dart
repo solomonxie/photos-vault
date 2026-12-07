@@ -874,8 +874,8 @@ class _CountingStore extends FakeAssetRecordStore {
   }
 
   @override
-  Future<List<BucketObject>> listBucketObjects() {
+  Future<List<BucketObject>> listBucketObjects({String? folder}) {
     listings++;
-    return super.listBucketObjects();
+    return super.listBucketObjects(folder: folder);
   }
 }

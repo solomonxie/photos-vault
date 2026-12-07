@@ -403,6 +403,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       _passphrases = known;
     });
     await _reloadHoldings();
+    unawaited(gallery.prefetchThumbnails(entries));
     // Filed while there was no bucket: offered up now one may exist.
     unawaited(gallery.sendUnsent(entries));
     unawaited(_bringBackFiled());
@@ -413,11 +414,43 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
   /// against the album's key, each read once per app run.
   static final _found = <String, List<IndexEntry>>{};
 
+  /// The bucket listing the scan reads is a full `ls` of three folders, so
+  /// it is refreshed in the background at most this often, and the album
+  /// is looked through again only if the listing grew or shrank.
+  static DateTime? _listingRefreshedAt;
+  static const _listingMaxAge = Duration(minutes: 30);
+
+  void _refreshListingThenReload(String tag) {
+    final at = _listingRefreshedAt;
+    if (at != null && DateTime.now().difference(at) < _listingMaxAge) return;
+    _listingRefreshedAt = DateTime.now();
+    unawaited(() async {
+      try {
+        // After the grid has drawn and its first thumbnails are in: the
+        // listing commit is a large write on the one database.
+        await Future<void>.delayed(const Duration(seconds: 8));
+        if (!mounted) return;
+        final store = widget.assetRecordStore;
+        final before = await store.bucketObjectCount();
+        await BucketIndexer(
+          targetsStore: widget.targetsStore ?? BackupTargetsStore(),
+          recordStore: store,
+        ).refresh();
+        if (await store.bucketObjectCount() == before || !mounted) return;
+        _found.remove(tag);
+        await _loadFromBucket();
+      } catch (_) {
+        _listingRefreshedAt = null;
+      }
+    }());
+  }
+
   Future<List<IndexEntry>> _foundInBucket(
     AlbumKeys keys,
     List<IndexEntry> listed,
   ) async {
     final tag = base64Encode(keys.sectionTag);
+    _refreshListingThenReload(tag);
     try {
       // A copy queued for deletion (a second upload of a photo here) is on
       // its way out, not a photo only the bucket has.
@@ -452,7 +485,9 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
         unawaited(
           scan.find(keys, known: known).then((read) {
             _found[tag] = read;
+            unawaited(scan.add(keys, read).catchError((_) => 0));
             if (!mounted) return;
+            unawaited(_gallery?.prefetchThumbnails(read));
             final ids = {for (final e in quick) e.objectKey};
             setState(() {
               _cloudEntries = [
