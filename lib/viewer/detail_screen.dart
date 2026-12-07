@@ -320,7 +320,12 @@ class _DetailScreenState extends State<DetailScreen> {
       Navigator.of(context).pop();
       return;
     }
+    // The page that reported zoom or a pull is gone and never reports its
+    // end, which left the pager locked for every page after it.
+    _pull.value = null;
     setState(() {
+      _zoomed = false;
+      _pulling = false;
       _records = [..._records]..removeAt(_index);
       if (_index >= _records.length) _index = _records.length - 1;
     });
@@ -977,7 +982,7 @@ class _MediaPageState extends State<_MediaPage>
   /// and the drag is read from the pointer, outside the arena, where the
   /// only question that matters can be asked directly: did this go down
   /// far enough, and more down than sideways?
-  static const _dragStartDistance = 24.0;
+  static const _dragStartDistance = 16.0;
 
   /// Past this, letting go dismisses; short of it, the photo springs back.
   static const _dismissPullDistance = 64.0;
@@ -985,15 +990,16 @@ class _MediaPageState extends State<_MediaPage>
   /// A flick lets go early — the photo is already on its way out, and
   /// holding it to the full distance would feel like it caught on
   /// something.
-  static const _dismissFlickVelocity = 700.0;
-  static const _dismissFlickDistance = 40.0;
+  static const _dismissFlickVelocity = 500.0;
+  static const _dismissFlickDistance = 28.0;
 
   /// How much of the drag is allowed to be sideways. A thumb pulling down
   /// swings through an arc, so demanding it go down further than it goes
-  /// across ruled out most real pulls; at 0.7 anything steeper than about
-  /// 35 degrees off horizontal counts, which still leaves a swipe to the
+  /// across ruled out most real pulls; at 0.45 anything steeper than about
+  /// 24 degrees off horizontal counts (it was 35, and pulls in the
+  /// natural thumb arc fell outside it), which still leaves a swipe to the
   /// next photo unmistakable.
-  static const _dismissPullLean = 0.7;
+  static const _dismissPullLean = 0.45;
 
   /// The distance over which the photo shrinks and the backdrop clears.
   /// Longer than the dismiss threshold on purpose: the photo should still

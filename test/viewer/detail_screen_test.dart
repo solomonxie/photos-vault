@@ -244,6 +244,41 @@ void main() {
     expect(find.byType(DetailScreen), findsNothing);
   });
 
+  testWidgets('a shallow pull, 30 degrees off horizontal, still dismisses', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        Builder(
+          builder: (context) => CupertinoButton(
+            onPressed: () => Navigator.of(context).push(
+              CupertinoPageRoute(
+                builder: (_) => DetailScreen(
+                  records: [
+                    _record(localId: 'a'),
+                    _record(localId: 'b'),
+                  ],
+                  initialIndex: 0,
+                  assetRecordStore: FakeAssetRecordStore(),
+                  personStore: FakePersonStore(),
+                  onDelete: (_) async => true,
+                  onToggleFavorite: (_) async {},
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await _dragBy(tester, const Offset(5, 3), steps: 40);
+
+    expect(find.byType(DetailScreen), findsNothing);
+  });
+
   testWidgets('a flat sideways swipe still pages instead of dismissing', (
     tester,
   ) async {
