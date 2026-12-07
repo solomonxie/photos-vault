@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Play mode demos</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:14px -apple-system,system-ui,sans-serif;padding:24px}
+h1{font-size:18px;margin:0 0 4px}p.sub{color:#999;margin:0 0 24px}
+.row{display:flex;gap:28px;flex-wrap:wrap}
+.col{width:280px}.col h2{font-size:14px;margin:0 0 4px}.col p{color:#999;font-size:12px;margin:0 0 10px;min-height:48px}
+.phone{position:relative;width:280px;height:560px;border-radius:34px;background:#000;border:6px solid #2c2c2e;overflow:hidden}
+.ph{position:absolute;inset:0;opacity:0;animation:cyc 12s infinite}
+.ph:nth-child(2){animation-delay:4s}.ph:nth-child(3){animation-delay:8s}
+@keyframes cyc{0%{opacity:0}8%{opacity:1}33%{opacity:1}41%{opacity:0}100%{opacity:0}}
+.a .ph{background-size:cover}
+.g1{background:linear-gradient(160deg,#3a7bd5,#00d2ff)}.g2{background:linear-gradient(160deg,#f09819,#ff512f)}.g3{background:linear-gradient(160deg,#56ab2f,#a8e063)}
+.kb .ph{animation-name:cyc,zoom;animation-duration:12s,12s}
+@keyframes zoom{from{transform:scale(1)}to{transform:scale(1.18) translate(-3%,-2%)}}
+.cap{position:absolute;left:16px;bottom:64px;right:16px;text-shadow:0 1px 6px #0008}
+.cap b{display:block;font-size:20px}.cap span{font-size:12px;opacity:.85}
+.bar{position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,#000a);display:flex;align-items:center;justify-content:space-around;font-size:18px}
+.top{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;font-size:13px}
+.prog{position:absolute;top:8px;left:12px;right:12px;height:3px;background:#fff4;border-radius:2px;overflow:hidden}
+.prog i{display:block;height:100%;width:100%;background:#fff;transform-origin:left;animation:p 12s linear infinite}
+@keyframes p{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.blur{position:absolute;inset:-20px;filter:blur(28px) brightness(.6);transform:scale(1.2)}
+.card{position:absolute;left:24px;right:24px;top:110px;height:330px;border-radius:14px;box-shadow:0 10px 30px #000a}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#1c1c1e;border-radius:18px 18px 0 0;padding:14px 16px;font-size:13px}
+.sheet div{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid #333}.sheet div:first-child{border:0;font-weight:600}
+.pill{background:#333;border-radius:9px;padding:2px 8px;font-size:12px}
+</style>
+<h1>Play mode — pick one</h1>
+<p class="sub">Open any album → ▶ Play in the header. Tap the screen to show/hide controls; swipe to skip; pull down to exit. Each demo loops 3 sample photos.</p>
+<div class="row">
+ <div class="col"><h2>A · Plain slideshow</h2><p>Full-screen crossfade, nothing else. Progress hairline on top. Closest to Photos' slideshow.</p>
+  <div class="phone a"><div class="ph g1"></div><div class="ph g2"></div><div class="ph g3"></div><div class="prog"><i></i></div>
+   <div class="bar"><span>⏮</span><span>⏸</span><span>⏭</span></div></div></div>
+ <div class="col"><h2>B · Ken Burns + caption</h2><p>Slow pan/zoom on each photo, date and place fade in at the bottom. Feels like a memory movie.</p>
+  <div class="phone kb"><div class="ph g1"></div><div class="ph g2"></div><div class="ph g3"></div><div class="prog"><i></i></div>
+   <div class="cap"><b>Kyoto</b><span>12 Apr 2024 · 3 of 48</span></div>
+   <div class="bar"><span>⏮</span><span>⏸</span><span>⏭</span></div></div></div>
+ <div class="col"><h2>C · Framed on blur</h2><p>Photo as a framed card over its own blurred copy: portrait and landscape both fill the screen without cropping.</p>
+  <div class="phone"><div class="ph"><div class="blur g1"></div><div class="card g1"></div></div>
+   <div class="ph"><div class="blur g2"></div><div class="card g2"></div></div>
+   <div class="ph"><div class="blur g3"></div><div class="card g3"></div></div>
+   <div class="cap" style="bottom:100px"><b>Kyoto</b><span>12 Apr 2024</span></div>
+   <div class="bar"><span>⏮</span><span>⏸</span><span>⏭</span></div></div></div>
+ <div class="col"><h2>Settings sheet (any style)</h2><p>Opens from ⚙ in the player.</p>
+  <div class="phone a"><div class="ph g2" style="opacity:1;animation:none"></div>
+   <div class="sheet"><div>Play options <span class="pill">Done</span></div>
+    <div>Seconds per photo <span>4 s</span></div><div>Order <span>Album · Shuffle</span></div>
+    <div>Loop <span>On</span></div><div>Include videos <span>Off</span></div><div>Keep screen awake <span>On</span></div></div></div></div>
+</div>

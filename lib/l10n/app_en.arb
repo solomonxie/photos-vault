@@ -2448,5 +2448,12 @@
   "datesNoDateSection": "No Date of Its Own",
   "datesUseAll": "Use All File Name Dates",
   "datesUse": "Use",
-  "datesNoneLeft": "No dates to check."
+  "datesNoneLeft": "No dates to check.",
+  "albumPlay": "Play",
+  "playNothing": "No photos to play.",
+  "playStyle": "Style",
+  "playStylePlain": "Plain",
+  "playStyleKenBurns": "Pan & zoom",
+  "playStyleFramed": "Framed",
+  "playSeconds": "Seconds per photo"
 }

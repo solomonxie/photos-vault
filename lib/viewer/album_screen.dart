@@ -15,6 +15,7 @@ import 'asset_grid_view.dart';
 import 'back_swipe_edge.dart';
 import 'delete_confirmation.dart';
 import 'detail_screen.dart';
+import 'play_screen.dart';
 import 'album_notes.dart';
 import 'private_album_gate.dart';
 import 'search_picker_sheet.dart';
@@ -350,6 +351,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
     await _reload();
   }
 
+  Future<void> _play() => Navigator.of(context).push(
+    CupertinoPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) =>
+          PlayScreen(records: _records, store: widget.assetRecordStore),
+    ),
+  );
+
   Future<void> _open(AssetRecord record) async {
     await Navigator.of(context).push(
       ZoomPageRoute(
@@ -396,6 +405,13 @@ class _AlbumScreenState extends State<AlbumScreen> {
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (_records.any((r) => !r.isVideo))
+                      CupertinoButton(
+                        key: const ValueKey('albumPlay'),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        onPressed: _play,
+                        child: const Icon(CupertinoIcons.play_fill, size: 20),
+                      ),
                     if (_records.isNotEmpty)
                       CupertinoButton(
                         key: const ValueKey('albumSelect'),

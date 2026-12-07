@@ -1754,5 +1754,12 @@
   "datesNoDateSection": "文件没有日期",
   "datesUseAll": "全部使用文件名日期",
   "datesUse": "使用",
-  "datesNoneLeft": "没有需要核对的日期。"
+  "datesNoneLeft": "没有需要核对的日期。",
+  "albumPlay": "播放",
+  "playNothing": "没有可播放的照片。",
+  "playStyle": "样式",
+  "playStylePlain": "简洁",
+  "playStyleKenBurns": "平移缩放",
+  "playStyleFramed": "相框",
+  "playSeconds": "每张秒数"
 }
