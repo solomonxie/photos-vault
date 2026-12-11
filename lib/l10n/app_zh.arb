@@ -1761,5 +1761,6 @@
   "playStylePlain": "简洁",
   "playStyleKenBurns": "平移缩放",
   "playStyleFramed": "相框",
-  "playSeconds": "每张秒数"
+  "playSeconds": "每张秒数",
+  "detailEditDuplicateOption": "复制一份"
 }

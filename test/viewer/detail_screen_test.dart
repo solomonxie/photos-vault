@@ -1117,7 +1117,7 @@ void main() {
     expect(find.text('Open in Browser'), findsOneWidget);
   });
 
-  testWidgets('Edit opens the crop/rotate menu', (tester) async {
+  testWidgets('Edit goes straight to edit mode, not a menu', (tester) async {
     final record = _record(localId: 'a');
 
     await tester.pumpWidget(
@@ -1138,10 +1138,9 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('detailEditButton')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('detailEditButton')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Crop'), findsOneWidget);
-    expect(find.text('Rotate'), findsOneWidget);
+    expect(find.byType(CupertinoActionSheet), findsNothing);
   });
 
   testWidgets('a locked photo says why instead of opening the editor', (

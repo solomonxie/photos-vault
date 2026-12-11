@@ -79,8 +79,6 @@ enum _ExportFormat {
 /// it is already somewhere else.
 enum _ShareChoice { original, exportAs, openInBrowser }
 
-enum _EditChoice { crop, rotate, resize }
-
 /// Runs off the UI isolate via [compute] — decode+encode of a full-size
 /// photo is heavy enough to jank a frame otherwise.
 Uint8List? _reencode((Uint8List bytes, _ExportFormat format) args) {
@@ -508,37 +506,32 @@ class _DetailScreenState extends State<DetailScreen> {
       _showMessage(l10n.detailEditVideoUnsupported);
       return;
     }
-    final choice = await showCupertinoModalPopup<_EditChoice>(
-      context: context,
-      builder: (context) => CupertinoActionSheet(
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(context).pop(_EditChoice.crop),
-            child: Text(l10n.detailEditCropOption),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(context).pop(_EditChoice.rotate),
-            child: Text(l10n.detailEditRotateOption),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(context).pop(_EditChoice.resize),
-            child: Text(l10n.resizeOption),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-      ),
-    );
-    if (choice == null || !mounted) return;
-    switch (choice) {
-      case _EditChoice.crop:
-        await _runLocalEdit(PhotoEditMode.crop);
-      case _EditChoice.rotate:
-        await _runLocalEdit(PhotoEditMode.rotate);
-      case _EditChoice.resize:
-        await _resize();
+    await _runLocalEdit(PhotoEditMode.crop);
+  }
+
+  /// An identical copy beside the original: the file's own bytes, never
+  /// re-encoded.
+  Future<void> _duplicate() async {
+    final l10n = AppLocalizations.of(context)!;
+    final record = _records[_index];
+    final path = await _resolvePath(record);
+    if (!mounted) return;
+    if (path == null) {
+      _showMessage(l10n.detailFileUnavailable);
+      return;
+    }
+    try {
+      final created = await createDerivedAsset(
+        source: record,
+        bytes: await File(path).readAsBytes(),
+        extension: p.extension(path),
+        keepMotion: true,
+        store: widget.assetRecordStore,
+        personStore: _personStore,
+      );
+      if (mounted) _showEdited(created);
+    } catch (_) {
+      if (mounted) _showMessage(l10n.editFailed);
     }
   }
 
@@ -551,24 +544,26 @@ class _DetailScreenState extends State<DetailScreen> {
       _showMessage(l10n.detailFileUnavailable);
       return;
     }
-    final edited = await Navigator.of(context).push<Uint8List>(
+    final result = await Navigator.of(context).push<PhotoEditResult>(
       CupertinoPageRoute(
         builder: (_) => PhotoEditScreen(file: File(path), mode: mode),
       ),
     );
-    if (edited == null || !mounted) return;
-    final saveMode = await askSaveMode(context);
-    if (saveMode == null || !mounted) return;
+    if (result == null || !mounted) return;
+    if (result.duplicate) {
+      await _duplicate();
+      return;
+    }
     try {
       final created = await createDerivedAsset(
         source: record,
-        bytes: edited,
-        extension: p.extension(path),
+        bytes: result.bytes!,
+        extension: result.extension ?? p.extension(path),
         store: widget.assetRecordStore,
         personStore: _personStore,
       );
       if (!mounted) return;
-      await _finishEdit(record, created, saveMode, l10n.editSavedAsCopy);
+      await _finishEdit(record, created, SaveMode.replace, '');
     } catch (_) {
       if (mounted) _showMessage(l10n.editFailed);
     }
@@ -616,40 +611,6 @@ class _DetailScreenState extends State<DetailScreen> {
         _records.insert(_index + 1, created);
       }
     });
-  }
-
-  Future<void> _resize() async {
-    final l10n = AppLocalizations.of(context)!;
-    final record = _records[_index];
-    final path = await _resolvePath(record);
-    if (!mounted) return;
-    if (path == null) {
-      _showMessage(l10n.detailFileUnavailable);
-      return;
-    }
-    final copies = <String, String>{};
-    final created = await resizePhotos(
-      context,
-      records: [record],
-      readBytes: (_) => File(path).readAsBytes(),
-      saveCopy: (source, bytes, extension) async {
-        final copy = await createDerivedAsset(
-          source: source,
-          bytes: bytes,
-          extension: extension,
-          keepMotion: true,
-          store: widget.assetRecordStore,
-          personStore: _personStore,
-        );
-        copies[source.localId] = copy.localId;
-        return copy;
-      },
-      replaceOriginals: (originals) => _replaceOriginals(originals, copies),
-    );
-    if (created.isEmpty || !mounted) return;
-    // Back to the grid it was opened from, which shows the result where it
-    // sits — a resize is a file chore, not something to look at.
-    Navigator.of(context).pop();
   }
 
   /// Swipes to the freshly created photo, so the edit is what's on screen.

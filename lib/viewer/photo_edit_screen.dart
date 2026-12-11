@@ -6,19 +6,34 @@ import 'package:flutter/cupertino.dart';
 
 import '../l10n/app_localizations.dart';
 import '../photos/photo_editor.dart';
+import '../photos/smaller_export.dart';
 import 'encoded_image_size.dart';
 
-enum PhotoEditMode { crop, rotate }
+/// The editor's tabs; [PhotoEditScreen.mode] is the one it opens on.
+enum PhotoEditMode { crop, rotate, resize }
 
 /// The preview never needs more pixels than the screen has.
 int _previewWidth(BuildContext context) =>
     (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
         .round();
 
-/// Crop/rotate editor over one still image. Pops the edited bytes (already
-/// re-encoded in the source's format), or `null` if the user cancels —
-/// where those bytes end up (in place, or as a new library item) is the
-/// caller's call.
+/// The edited bytes, always meant to replace the original; or, with
+/// [duplicate], a request for an identical copy instead.
+class PhotoEditResult {
+  const PhotoEditResult(this.bytes, this.extension) : duplicate = false;
+  const PhotoEditResult.duplicate()
+    : bytes = null,
+      extension = null,
+      duplicate = true;
+
+  final Uint8List? bytes;
+  final String? extension;
+  final bool duplicate;
+}
+
+/// Edit mode over one still image: Crop, Rotate and Resize tabs whose
+/// changes add up, and one Save. Pops a [PhotoEditResult], or `null` if the
+/// user cancels.
 class PhotoEditScreen extends StatefulWidget {
   const PhotoEditScreen({
     super.key,
@@ -44,8 +59,12 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
   bool _saving = false;
   String? _error;
 
-  /// Rotate mode, in degrees clockwise.
+  late PhotoEditMode _tab = widget.mode;
+
+  /// Rotate tab, in degrees clockwise.
   double _angle = 0;
+
+  ExportSize _size = ExportSize.original;
 
   /// Crop mode, as 0..1 fractions of the source image.
   Rect _crop = const Rect.fromLTRB(0, 0, 1, 1);
@@ -75,22 +94,39 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
     });
   }
 
-  bool get _dirty => widget.mode == PhotoEditMode.rotate
-      ? _angle % 360 != 0
-      : _crop != const Rect.fromLTRB(0, 0, 1, 1);
+  bool get _cropped => _crop != const Rect.fromLTRB(0, 0, 1, 1);
+  bool get _rotated => _angle % 360 != 0;
+  bool get _dirty => _cropped || _rotated || _size != ExportSize.original;
 
   Future<void> _save() async {
-    final bytes = _bytes;
-    if (bytes == null || _saving) return;
+    final source = _bytes;
+    if (source == null || _saving) return;
     if (!_dirty) {
       Navigator.of(context).pop();
       return;
     }
     setState(() => _saving = true);
-    final extension = _extensionOf(widget.file.path);
-    final edited = widget.mode == PhotoEditMode.rotate
-        ? await rotateImage(bytes: bytes, degrees: _angle, extension: extension)
-        : await cropImage(bytes: bytes, fraction: _crop, extension: extension);
+    var extension = _extensionOf(widget.file.path);
+    Uint8List? edited = source;
+    if (_cropped) {
+      edited = await cropImage(
+        bytes: edited,
+        fraction: _crop,
+        extension: extension,
+      );
+    }
+    if (edited != null && _rotated) {
+      edited = await rotateImage(
+        bytes: edited,
+        degrees: _angle,
+        extension: extension,
+      );
+    }
+    if (edited != null && _size != ExportSize.original) {
+      final small = await shrinkPhoto(edited, _size);
+      edited = small?.bytes;
+      extension = small?.extension ?? extension;
+    }
     if (!mounted) return;
     if (edited == null) {
       setState(() {
@@ -99,7 +135,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
       });
       return;
     }
-    Navigator.of(context).pop(edited);
+    Navigator.of(context).pop(PhotoEditResult(edited, extension));
   }
 
   /// As in Photos: an edit made isn't thrown away on one tap.
@@ -157,22 +193,11 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                       style: const TextStyle(color: CupertinoColors.white),
                     ),
                   ),
-                  Text(
-                    widget.mode == PhotoEditMode.rotate
-                        ? l10n.detailEditRotateOption
-                        : l10n.detailEditCropOption,
-                    style: const TextStyle(
-                      color: CupertinoColors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
                   CupertinoButton(
+                    key: const ValueKey('editSave'),
                     padding: EdgeInsets.zero,
                     onPressed: _saving ? null : _save,
-                    child: Text(
-                      l10n.editSaveButton,
-                      style: const TextStyle(color: CupertinoColors.activeBlue),
-                    ),
+                    child: Text(l10n.editSaveButton),
                   ),
                 ],
               ),
@@ -184,23 +209,23 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                         : const SizedBox.shrink())
                   : Padding(
                       padding: const EdgeInsets.all(16),
-                      child: widget.mode == PhotoEditMode.rotate
-                          ? Center(
-                              child: Transform.rotate(
-                                angle: _angle * math.pi / 180,
-                                child: Image.memory(
-                                  bytes,
-                                  cacheWidth: _previewWidth(context),
-                                ),
-                              ),
-                            )
-                          : _CropCanvas(
-                              bytes: bytes,
-                              imageSize: size,
-                              crop: _crop,
-                              onChanged: (value) =>
-                                  setState(() => _crop = value),
+                      child: switch (_tab) {
+                        PhotoEditMode.crop => _CropCanvas(
+                          bytes: bytes,
+                          imageSize: size,
+                          crop: _crop,
+                          onChanged: (value) => setState(() => _crop = value),
+                        ),
+                        _ => Center(
+                          child: Transform.rotate(
+                            angle: _angle * math.pi / 180,
+                            child: Image.memory(
+                              bytes,
+                              cacheWidth: _previewWidth(context),
                             ),
+                          ),
+                        ),
+                      },
                     ),
             ),
             if (_error != null)
@@ -215,23 +240,166 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: widget.mode == PhotoEditMode.rotate
-                  ? _RotationDial(
-                      angle: _angle,
-                      onChanged: (value) => setState(() => _angle = value),
-                      onReset: () => setState(() => _angle = 0),
-                    )
-                  : CupertinoButton(
-                      onPressed: () => setState(
-                        () => _crop = const Rect.fromLTRB(0, 0, 1, 1),
-                      ),
-                      child: Text(l10n.editResetButton),
-                    ),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: switch (_tab) {
+                PhotoEditMode.rotate => _RotationDial(
+                  angle: _angle,
+                  onChanged: (value) => setState(() => _angle = value),
+                  onReset: () => setState(() => _angle = 0),
+                ),
+                PhotoEditMode.resize => _SizePicker(
+                  size: _size,
+                  onChanged: (value) => setState(() => _size = value),
+                ),
+                PhotoEditMode.crop => CupertinoButton(
+                  onPressed: () =>
+                      setState(() => _crop = const Rect.fromLTRB(0, 0, 1, 1)),
+                  child: Text(l10n.editResetButton),
+                ),
+              },
+            ),
+            _Tabs(
+              tab: _tab,
+              onTab: (tab) => setState(() => _tab = tab),
+              onDuplicate: () =>
+                  Navigator.of(context).pop(const PhotoEditResult.duplicate()),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _Tabs extends StatelessWidget {
+  const _Tabs({
+    required this.tab,
+    required this.onTab,
+    required this.onDuplicate,
+  });
+
+  final PhotoEditMode tab;
+  final ValueChanged<PhotoEditMode> onTab;
+  final VoidCallback onDuplicate;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    Widget item(
+      Key key,
+      IconData icon,
+      String label,
+      bool on,
+      VoidCallback f,
+    ) => Expanded(
+      child: CupertinoButton(
+        key: key,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        onPressed: f,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: on ? CupertinoColors.activeBlue : CupertinoColors.white,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: on ? CupertinoColors.activeBlue : CupertinoColors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Container(
+      color: const Color(0xFF161618),
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          item(
+            const ValueKey('editTabCrop'),
+            CupertinoIcons.crop,
+            l10n.detailEditCropOption,
+            tab == PhotoEditMode.crop,
+            () => onTab(PhotoEditMode.crop),
+          ),
+          item(
+            const ValueKey('editTabRotate'),
+            CupertinoIcons.rotate_right,
+            l10n.detailEditRotateOption,
+            tab == PhotoEditMode.rotate,
+            () => onTab(PhotoEditMode.rotate),
+          ),
+          item(
+            const ValueKey('editTabResize'),
+            CupertinoIcons.arrow_down_right_arrow_up_left,
+            l10n.resizeOption.replaceAll('…', ''),
+            tab == PhotoEditMode.resize,
+            () => onTab(PhotoEditMode.resize),
+          ),
+          item(
+            const ValueKey('editDuplicate'),
+            CupertinoIcons.doc_on_doc,
+            l10n.detailEditDuplicateOption,
+            false,
+            onDuplicate,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SizePicker extends StatelessWidget {
+  const _SizePicker({required this.size, required this.onChanged});
+
+  final ExportSize size;
+  final ValueChanged<ExportSize> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: CupertinoSlidingSegmentedControl<ExportSize>(
+            groupValue: size,
+            onValueChanged: (value) {
+              if (value != null) onChanged(value);
+            },
+            children: {
+              for (final value in ExportSize.values)
+                value: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(switch (value) {
+                    ExportSize.original => l10n.resizeSameSize,
+                    ExportSize.large => l10n.exportSmallerLarge(value.maxEdge!),
+                    ExportSize.medium => l10n.exportSmallerMedium(
+                      value.maxEdge!,
+                    ),
+                    ExportSize.small => l10n.exportSmallerSmall(value.maxEdge!),
+                  }, style: const TextStyle(fontSize: 12)),
+                ),
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.resizeBody,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: CupertinoColors.systemGrey,
+            fontSize: 12,
+          ),
+        ),
+      ],
     );
   }
 }

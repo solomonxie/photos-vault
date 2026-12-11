@@ -2455,5 +2455,6 @@
   "playStylePlain": "Plain",
   "playStyleKenBurns": "Pan & zoom",
   "playStyleFramed": "Framed",
-  "playSeconds": "Seconds per photo"
+  "playSeconds": "Seconds per photo",
+  "detailEditDuplicateOption": "Duplicate"
 }

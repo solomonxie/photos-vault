@@ -12,32 +12,6 @@ const resizeNewCopyLimit = 10;
 
 enum SaveMode { replace, copy }
 
-/// What every edit asks once it has a result: replace the original (to
-/// Recently Deleted, still recoverable) or keep both. Null: discard.
-Future<SaveMode?> askSaveMode(BuildContext context) {
-  final l10n = AppLocalizations.of(context)!;
-  return showCupertinoModalPopup<SaveMode>(
-    context: context,
-    builder: (sheetContext) => CupertinoActionSheet(
-      actions: [
-        CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(SaveMode.replace),
-          child: Text(l10n.resizeReplace(1)),
-        ),
-        CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(sheetContext).pop(SaveMode.copy),
-          child: Text(l10n.resizeSaveNew),
-        ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        onPressed: () => Navigator.of(sheetContext).pop(),
-        child: Text(l10n.editDiscard),
-      ),
-    ),
-  );
-}
-
 /// Size and mode in one sheet, then the resize. Every result is a new
 /// library item; [SaveMode.replace] then hands the originals that made it
 /// to [replaceOriginals] (Recently Deleted, so still recoverable). Returns

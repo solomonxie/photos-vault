@@ -61,7 +61,7 @@ void main() {
         Builder(
           builder: (context) => CupertinoButton(
             onPressed: () async {
-              popped = await Navigator.of(context).push<Uint8List>(
+              popped = await Navigator.of(context).push<PhotoEditResult>(
                 CupertinoPageRoute(
                   builder: (_) => PhotoEditScreen(
                     file: File('/tmp/unused.png'),
@@ -131,5 +131,54 @@ void main() {
 
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.image, isA<ResizeImage>());
+  });
+
+  testWidgets('one Save, tabs start on Crop, and Duplicate is on offer', (
+    tester,
+  ) async {
+    PhotoEditResult? popped;
+    await tester.pumpWidget(
+      _wrap(
+        Builder(
+          builder: (context) => CupertinoButton(
+            onPressed: () async {
+              popped = await Navigator.of(context).push<PhotoEditResult>(
+                CupertinoPageRoute(
+                  builder: (_) => PhotoEditScreen(
+                    file: File('/tmp/unused.png'),
+                    mode: PhotoEditMode.crop,
+                    readBytes: _photoBytes(),
+                  ),
+                ),
+              );
+            },
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save as New'), findsNothing);
+    expect(find.text('Replace Original'), findsNothing);
+    expect(find.text('Reset'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('editTabRotate')));
+    await tester.pumpAndSettle();
+    expect(find.text('0°'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('editTabResize')));
+    await tester.pumpAndSettle();
+    expect(find.text('Same Size'), findsOneWidget);
+
+    // Nothing changed yet: saving just closes, with no result.
+    await tester.tap(find.byKey(const ValueKey('editSave')));
+    await tester.pumpAndSettle();
+    expect(popped, isNull);
   });
 }

@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Photo edit demos</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:14px -apple-system,system-ui,sans-serif;padding:24px}
+h1{font-size:18px;margin:0 0 4px}p.sub{color:#999;margin:0 0 24px}
+.row{display:flex;gap:28px;flex-wrap:wrap}
+.col{width:280px}.col h2{font-size:14px;margin:0 0 4px}.col p{color:#999;font-size:12px;margin:0 0 10px;min-height:48px}
+.phone{position:relative;width:280px;height:560px;border-radius:34px;background:#000;border:6px solid #2c2c2e;overflow:hidden}
+.photo{position:absolute;left:0;right:0;top:60px;bottom:110px;background:linear-gradient(160deg,#3a7bd5,#00d2ff 60%,#f09819)}
+.photo.sm{top:70px;bottom:260px;left:16px;right:16px;border-radius:6px}
+.top{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;font-size:13px;color:#0a84ff}
+.tool{position:absolute;left:0;right:0;bottom:0;height:70px;background:#161618;display:flex;justify-content:space-around;align-items:center;font-size:11px;color:#ddd;text-align:center}
+.tool span{display:block;font-size:20px;margin-bottom:2px}
+.tool .on{color:#0a84ff}
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;background:#1c1c1e;border-radius:16px;overflow:hidden;font-size:14px}
+.sheet div{padding:12px 16px;border-top:1px solid #333;display:flex;justify-content:space-between}
+.sheet div:first-child{border:0}
+.sheet .g{height:6px;padding:0;background:#000;border:0}
+.sheet .hd{font-size:11px;color:#888;text-transform:uppercase;padding:8px 16px 4px;border:0}
+.sheet .big{font-size:16px;font-weight:600;color:#0a84ff}
+.dim{position:absolute;inset:0;background:#0007}
+.crop{position:absolute;left:30px;right:30px;top:130px;bottom:190px;border:2px solid #fff;box-shadow:0 0 0 999px #0009}
+.crop i{position:absolute;inset:0;background:linear-gradient(#fff3 1px,transparent 1px) 0 33%/100% 33.3%,linear-gradient(90deg,#fff3 1px,transparent 1px) 33% 0/33.3% 100%}
+.btns{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px}
+.btns b{flex:1;text-align:center;padding:11px 0;border-radius:11px;background:#2c2c2e;font-size:13px}
+.btns b.p{background:#0a84ff}
+.strip{display:flex;gap:18px;justify-content:center;padding:10px;font-size:11px;text-align:center}
+.strip span{display:block;font-size:22px}
+.slider{height:3px;background:#444;margin:14px 20px;border-radius:2px;position:relative}.slider:after{content:"";position:absolute;left:55%;top:-6px;width:14px;height:14px;border-radius:7px;background:#fff}
+.panel{position:absolute;left:0;right:0;bottom:0;background:#1c1c1e;border-radius:18px 18px 0 0;padding-bottom:12px;font-size:12px}
+.panel .t{display:flex;justify-content:space-between;padding:12px 16px;font-weight:600;font-size:14px}
+</style>
+<h1>Photo edit — crop separate from other edits</h1>
+<p class="sub">Photo viewer, tap the edit entry. Pick one.</p>
+<div class="row">
+
+<div class="col"><h2>A · Two buttons in viewer bar</h2><p>Crop is its own button. "Edit" opens a menu with the rest (rotate, resize, duplicate).</p>
+<div class="phone"><div class="top"><span>‹ Back</span><span>Info</span></div><div class="photo"></div>
+<div class="tool"><div><span>♡</span>Like</div><div class="on"><span>⛶</span>Crop</div><div class="on"><span>✎</span>Edit</div><div><span>⤴</span>Share</div><div><span>🗑</span>Delete</div></div>
+<div class="sheet" style="bottom:80px"><div class="hd">Edit</div><div>Rotate</div><div>Flip</div><div>Resize…</div><div>Duplicate</div></div></div></div>
+
+<div class="col"><h2>B · Grouped action sheet</h2><p>One Edit button. Sheet puts Crop alone on top, then groups: Transform, Copy.</p>
+<div class="phone"><div class="top"><span>‹ Back</span><span>Info</span></div><div class="photo"></div><div class="dim"></div>
+<div class="sheet"><div class="big">Crop</div><div class="g"></div><div class="hd">Transform</div><div>Rotate</div><div>Flip</div><div>Resize…</div><div class="g"></div><div class="hd">Copy</div><div>Duplicate</div><div class="g"></div><div style="justify-content:center;color:#0a84ff">Cancel</div></div></div></div>
+
+<div class="col"><h2>C · Crop full screen only</h2><p>Crop screen has only crop tools (aspect, straighten) and Save as New / Replace. Other edits live in a separate light panel.</p>
+<div class="phone"><div class="top"><span>Cancel</span><span style="color:#fff">Crop</span><span style="color:#0000">.</span></div><div class="photo"></div><div class="crop"><i></i></div>
+<div class="strip" style="position:absolute;left:0;right:0;bottom:64px;color:#ccc"><div>Free</div><div style="color:#0a84ff">1:1</div><div>4:3</div><div>16:9</div><div>3:4</div></div>
+<div class="btns"><b class="p">Save as New</b><b>Replace Original</b></div></div></div>
+
+<div class="col"><h2>D · Bottom panel, live preview</h2><p>Edit slides a panel over the photo (photo stays visible). Tabs: Rotate · Flip · Resize. Crop is a separate button next to it.</p>
+<div class="phone"><div class="top"><span>Cancel</span><span style="color:#fff">Edit</span><span>Done</span></div><div class="photo sm"></div>
+<div class="panel"><div class="t"><span>Resize</span><span style="color:#888;font-weight:400">2048 px</span></div><div class="slider"></div>
+<div class="strip"><div style="color:#0a84ff"><span>↻</span>Rotate</div><div><span>⇋</span>Flip</div><div style="color:#0a84ff"><span>⇲</span>Resize</div><div><span>⧉</span>Copy</div></div>
+<div class="btns" style="position:static;padding:0 12px"><b class="p">Save as New</b><b>Replace Original</b></div></div></div>
+
+</div>
