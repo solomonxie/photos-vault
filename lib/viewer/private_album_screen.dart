@@ -20,6 +20,7 @@ import '../vault/album_index.dart';
 import '../vault/bucket.dart';
 import '../vault/cache.dart';
 import '../vault/gallery.dart';
+import '../vault/hidden_twins.dart';
 import '../main.dart' show screenshotRequest;
 import '../vault/filed_photos.dart';
 import '../vault/hidden_notes.dart';
@@ -227,42 +228,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       }
     }
     if (mounted) setState(() => _leftovers = found);
-    for (final leftover in found) {
-      final keys = leftover.keys;
-      if (keys != null && _carried.add(leftover.tag)) {
-        unawaited(_carryLeftover(leftover.tag, keys));
-      }
-    }
   }
-
-  /// Leftover folders already carried from while this screen is open.
-  final _carried = <String>{};
-
-  /// Photos only the bucket holds in a leftover folder, carried into this
-  /// one in the background ([carryBucketOnly]); the row recounts when done.
-  Future<void> _carryLeftover(String tag, AlbumKeys keys) async {
-    if (widget.albumKeys == null) return;
-    final to = widget.passcodeHash;
-    try {
-      final changed = await (widget.carryLeftover ?? _carryInto)(tag, keys, to);
-      if (changed == 0 || !mounted) return;
-      await widget.vaultKeys?.keepAlbum(to);
-      unawaited(_hiddenBackup?.run());
-      if (!mounted) return;
-      await _reload();
-      await _loadLeftovers();
-    } catch (_) {
-      // Tried again on the next unlock.
-    }
-  }
-
-  Future<int> _carryInto(String fromTag, AlbumKeys from, String toTag) async =>
-      (await carryBucketOnly(
-        store: widget.assetRecordStore,
-        from: from,
-        fromTag: fromTag,
-        toTag: toTag,
-      )).moved;
 
   Future<void> _openLeftover(
     ({String code, String tag, AlbumKeys? keys, int count}) leftover,
@@ -403,10 +369,82 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       _passphrases = known;
     });
     await _reloadHoldings();
+    unawaited(_combineTwins(entries));
     unawaited(gallery.prefetchThumbnails(entries));
     // Filed while there was no bucket: offered up now one may exist.
     unawaited(gallery.sendUnsent(entries));
     unawaited(_bringBackFiled());
+    unawaited(_downloadAllSlowly());
+  }
+
+  bool _downloading = false;
+  final _downloadFailed = <String>{};
+
+  /// Every photo only the bucket has, brought down to this phone one at a
+  /// time with a pause between, for as long as the album is open. Best
+  /// effort and deliberately slow: the transfer is native and the
+  /// decrypt and hash run off the UI isolate, so the pause is what keeps
+  /// the grid smooth. A failed one is not retried this visit.
+  Future<void> _downloadAllSlowly() async {
+    final keys = widget.albumKeys;
+    if (keys == null || _downloading) return;
+    _downloading = true;
+    try {
+      var sinceReload = 0;
+      while (mounted) {
+        final next = _entriesWithoutRows
+            .where((e) => !_downloadFailed.contains(e.objectKey))
+            .firstOrNull;
+        if (next == null) break;
+        final record = await _filed.adopt(
+          keys,
+          widget.passcodeHash,
+          next,
+          download: true,
+        );
+        if (record == null) _downloadFailed.add(next.objectKey);
+        if (!mounted) return;
+        if (record != null && ++sinceReload >= 10) {
+          sinceReload = 0;
+          await _reload();
+          await _reloadHoldings();
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      if (mounted && sinceReload > 0) {
+        await _reload();
+        await _reloadHoldings();
+      }
+    } catch (_) {
+      // Tried again on the next open.
+    } finally {
+      _downloading = false;
+    }
+  }
+
+  /// A photo held as a row and as a carrier under another name is shown
+  /// once ([HiddenTwins]).
+  Future<void> _combineTwins(List<IndexEntry> entries) async {
+    try {
+      final rows = await widget.assetRecordStore.forPasscodeHash(
+        widget.passcodeHash,
+      );
+      final joined = await HiddenTwins(widget.assetRecordStore)
+          .combine(rows, entries);
+      if (joined == 0 || !mounted) return;
+      final keys = widget.albumKeys;
+      if (keys != null) {
+        _superseded = await supersededCarrierKeys(
+          widget.assetRecordStore,
+          widget.passcodeHash,
+          keys,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _doomed = {..._superseded});
+      await _reload();
+      await _reloadHoldings();
+    } catch (_) {}
   }
 
   /// This album's carriers the bucket listing has but neither the index
@@ -747,6 +785,14 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
           // A keyed hash of the id and the extension, so worked out once.
           _carrierKeys['${r.countsAsVideo}|${r.localId}'] ??= carrierIdentity(
             vaultCarrierKey(r, keys.carrier),
+          ),
+        if (r.localId.startsWith('manual:vault-'))
+          carrierIdentity(
+            vaultObjectKey(
+              'originals',
+              '${r.localId.substring('manual:vault-'.length)}'
+                  '${r.countsAsVideo ? '.mov' : '.jpg'}',
+            ),
           ),
         if (_relativeKey(r.stateOf(DerivativeKind.original).destinationKey)
             case final key?)

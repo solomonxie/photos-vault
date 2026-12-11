@@ -190,36 +190,24 @@ void main() {
       expect(find.text('open'), findsOneWidget);
     });
 
-    testWidgets('photos only the bucket has are carried in the background '
-        'and the row goes once nothing is left', (tester) async {
+    testWidgets('photos only the bucket has are not downloaded on entering', (
+      tester,
+    ) async {
       final plainTag = await tagOf('1234');
-      final ownerTag = await tagOf(personAlbumCode('kim', '1234'));
-      var bucketOnly = 2;
       final carried = <(String, String)>[];
-      final done = Completer<void>();
       await unlock(
         tester,
-        (tag, _) async => tag == plainTag ? bucketOnly : 0,
+        (tag, _) async => tag == plainTag ? 2 : 0,
         carry: (from, _, to) async {
           carried.add((from, to));
-          await done.future;
-          bucketOnly = 0;
           return 2;
         },
       );
 
-      // Shown while the carry runs.
       final row = find.byKey(const ValueKey('hiddenLeftover0'));
       await tester.scrollUntilVisible(row, 200);
       expect(find.text('Older photos · 2'), findsOneWidget);
-      expect(carried, [(plainTag, ownerTag)]);
-
-      done.complete();
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('hiddenLeftover0')), findsNothing);
-      // Once per open screen: the recount doesn't start another.
-      expect(carried, hasLength(1));
+      expect(carried, isEmpty);
     });
 
     testWidgets('real leftovers: one row that opens them, and back returns '
