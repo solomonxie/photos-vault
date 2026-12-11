@@ -161,6 +161,11 @@ Future<int> restoreNewestOnFreshInstall({
   final restored = identical(best, i)
       ? await icloud.restoreFrom(best.snapshot)
       : await bucket.restoreFrom(best.snapshot);
+  if (identical(best, i)) {
+    // iCloud holds rows and small databases only; chats and pictures come
+    // from the bucket.
+    await icloud.snapshots.restoreDataFiles(best.snapshot, bucket.fetchBlob);
+  }
   try {
     if (identical(best, i)) {
       await bucket.markRestored();

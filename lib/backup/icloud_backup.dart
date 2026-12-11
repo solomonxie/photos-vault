@@ -66,8 +66,22 @@ class ICloudBackup {
   static const markKey = 'icloud_backup_mark';
   static const lastBackupKey = 'icloud_backup_at';
 
-  /// Ten days of undo. Past that the copy is the bucket's or nobody's.
-  static const keepCopies = 10;
+  /// Four days of undo. Past that the copy is the bucket's or nobody's.
+  static const keepCopies = 4;
+
+  /// Only the newest few archives per device keep their blobs. A database
+  /// is one blob per version, and ten daily versions of a large one were
+  /// most of this folder; the older zips still restore their rows.
+  static const keepBlobCopies = 2;
+
+  /// The folder is paid-for storage held to about 100 MB, so it carries
+  /// rows and small databases only. Large ones (chats) and every loose file
+  /// (voice, pictures) live in the bucket; a restore fetches what iCloud
+  /// lacks from there.
+  static const maxBlobBytes = 8 * 1024 * 1024;
+
+  static bool carriesBlob(DataFileEntry e) =>
+      e.kind == 'db' && e.bytes <= maxBlobBytes;
 
   /// How many Remove All App Data copies to keep, matching
   /// `LocalVault.keepPreDeletionCopies`. Counted, not aged.
@@ -120,7 +134,7 @@ class ICloudBackup {
     if (files == null) return true;
     final sent = <String>{};
     for (final entry in files.entries) {
-      if (!sent.add(entry.sha256)) continue;
+      if (!carriesBlob(entry) || !sent.add(entry.sha256)) continue;
       final path = files.files[entry.sha256];
       if (path == null || !await drive.putBlob(entry.sha256, path)) {
         return false;
@@ -179,7 +193,19 @@ class ICloudBackup {
     // it, or this listing proves nothing about what the others reference.
     if (!listed.contains(todays)) return;
     final used = <String>{...?today?.entries.map((e) => e.sha256)};
-    for (final name in listed.where(isSnapshotArchiveName)) {
+    final all = listed.where(isSnapshotArchiveName).toList()..sort();
+    final perDevice = <String?, List<String>>{};
+    for (final name in all.where((n) => !isPreDeletionArchiveName(n))) {
+      (perDevice[deviceOfArchive(name)] ??= []).add(name);
+    }
+    final holding = <String>{
+      ...all.where(isPreDeletionArchiveName),
+      for (final names in perDevice.values)
+        ...names.skip(
+          names.length > keepBlobCopies ? names.length - keepBlobCopies : 0,
+        ),
+    };
+    for (final name in holding) {
       final bytes = await drive.readBytes(name);
       if (bytes == null) return;
       final files = dataFilesIn(bytes);

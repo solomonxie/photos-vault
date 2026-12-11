@@ -162,7 +162,7 @@ void main() {
     expect(drive.archives.keys, contains(indexEntryName));
   });
 
-  test('the folder keeps ten days and drops the eleventh', () async {
+  test('the folder keeps four days and drops the older ones', () async {
     final source = _stores();
     await source.assets.upsert(
       localId: 'photo:PH1',
@@ -187,11 +187,11 @@ void main() {
       drive: drive,
     ).backUpNow();
 
-    // Eleven of this phone's were written, so the oldest goes and ten are
+    // Eleven of this phone's were written, so the oldest go and four are
     // left — and the user's own file stays, because the folder is theirs.
     expect(
       drive.archives.keys.where((n) => deviceOfArchive(n) == _me),
-      hasLength(10),
+      hasLength(ICloudBackup.keepCopies),
     );
     expect(drive.archives.keys, isNot(contains('20260901-$_me.zip')));
     expect(drive.archives.keys, contains('holiday.zip'));

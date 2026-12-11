@@ -929,13 +929,13 @@ void main() {
     test('blobs no kept zip names are dropped', () async {
       final (backup, drive, chats) = await icloud();
       expect(await backup.backUpNow(), isTrue);
-      expect(drive.blobs, hasLength(3));
+      expect(drive.blobs, hasLength(2));
       final before = drive.blobs.keys.toSet();
       // Today's zip is rewritten with the new chats; yesterday's blob for
       // them is named by nothing kept any more.
       await chats.insert('p1', [_m(9, 'later')]);
       expect(await backup.backUpNow(), isTrue);
-      expect(drive.blobs, hasLength(3));
+      expect(drive.blobs, hasLength(2));
       expect(drive.blobs.keys.toSet().difference(before), hasLength(1));
     });
 
@@ -945,7 +945,7 @@ void main() {
       await chats.insert('p1', [_m(9, 'later')]);
       drive.unreadable = true;
       await backup.backUpNow();
-      expect(drive.blobs, hasLength(4));
+      expect(drive.blobs, hasLength(3));
     });
   });
 }
