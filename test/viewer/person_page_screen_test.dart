@@ -149,7 +149,7 @@ void main() {
     await tester.tap(find.text('Select All'));
     await tester.pumpAndSettle();
     expect(find.text('3 Selected'), findsOneWidget);
-    expect(find.byKey(const ValueKey('personHideSelected')), findsOneWidget);
+    expect(find.byKey(const ValueKey('personMoreSelected')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('personRemoveSelected')));
     await tester.pumpAndSettle();
@@ -190,6 +190,8 @@ void main() {
     await tester.pumpAndSettle();
     await _hold(tester, find.byKey(const ValueKey('manual:a')));
     await tester.tap(find.byKey(const ValueKey('manual:b')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('personDeleteSelected')));
     await tester.pumpAndSettle();
@@ -236,6 +238,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _hold(tester, find.byKey(const ValueKey('manual:a')));
+
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('personToLibrarySelected')), findsNothing);
     await tester.tap(
       find.byKey(const ValueKey('personToTheirLibrarySelected')),
@@ -321,11 +326,17 @@ void main() {
 
     expect(find.text('1 Selected'), findsOneWidget);
     expect(find.byKey(const ValueKey('personSelectionDone')), findsOneWidget);
-    // One photo picked: it can become their picture from the bar.
+    // One photo picked: it can become their picture, from More.
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
+    await tester.pumpAndSettle();
     expect(find.text('Use as Profile Photo'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manual:b')));
     await tester.pumpAndSettle();
     expect(find.text('2 Selected'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
+    await tester.pumpAndSettle();
     expect(find.text('Use as Profile Photo'), findsNothing);
   });
 
@@ -363,6 +374,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await _hold(tester, find.byKey(const ValueKey('manual:second')));
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Use as Profile Photo'));
     await tester.pumpAndSettle();
 
@@ -407,6 +420,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await _hold(tester, find.byKey(const ValueKey('manual:group')));
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Use as Profile Photo'));
     await tester.pumpAndSettle();
 

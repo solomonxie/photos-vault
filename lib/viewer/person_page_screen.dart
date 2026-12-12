@@ -823,27 +823,16 @@ class _PersonSelectionBar extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
-                if (onProfilePhoto != null)
-                  CupertinoButton(
-                    key: const ValueKey('personProfilePhotoSelected'),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    onPressed: onProfilePhoto,
-                    child: Text(
-                      l10n.personPageUseAsProfilePhoto,
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                  ),
               ],
             ),
           ),
           Row(
             children: [
               action(
-                CupertinoIcons.eye_slash,
-                l10n.personPageHideUnder,
-                onHide,
-                const ValueKey('personHideSelected'),
+                CupertinoIcons.heart,
+                l10n.libraryFavorite,
+                onFavorite,
+                const ValueKey('personFavoriteSelected'),
               ),
               action(
                 CupertinoIcons.person_badge_minus,
@@ -852,39 +841,74 @@ class _PersonSelectionBar extends StatelessWidget {
                 const ValueKey('personRemoveSelected'),
               ),
               action(
-                CupertinoIcons.heart,
-                l10n.libraryFavorite,
-                onFavorite,
-                const ValueKey('personFavoriteSelected'),
-              ),
-              onlyHere
-                  ? action(
-                      CupertinoIcons.person_crop_square,
-                      l10n.personMoveToTheirLibrary(name),
-                      onToLibrary,
-                      const ValueKey('personToTheirLibrarySelected'),
-                    )
-                  : action(
-                      CupertinoIcons.photo_on_rectangle,
-                      l10n.personToLibrary,
-                      onToLibrary,
-                      const ValueKey('personToLibrarySelected'),
-                    ),
-              action(
-                CupertinoIcons.arrow_right_arrow_left,
-                l10n.personMoveTo,
-                onMove,
-                const ValueKey('personMoveSelected'),
-              ),
-              action(
-                CupertinoIcons.trash,
-                l10n.selectionDelete,
-                onDelete,
-                const ValueKey('personDeleteSelected'),
+                CupertinoIcons.ellipsis_circle,
+                l10n.selectionMore,
+                () => _showMore(context, l10n),
+                const ValueKey('personMoreSelected'),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// The rarer moves, in one sheet: the bar keeps three thumb-sized targets.
+  void _showMore(BuildContext context, AppLocalizations l10n) {
+    Widget item(
+      String label,
+      VoidCallback onPressed,
+      Key key, {
+      bool destructive = false,
+    }) => CupertinoActionSheetAction(
+      key: key,
+      isDestructiveAction: destructive,
+      onPressed: () {
+        Navigator.of(context).pop();
+        onPressed();
+      },
+      child: Text(label),
+    );
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: Text(l10n.selectionTitle(count)),
+        actions: [
+          item(
+            l10n.personPageHideUnder,
+            onHide,
+            const ValueKey('personHideSelected'),
+          ),
+          if (onProfilePhoto case final useAsProfile?)
+            item(
+              l10n.personPageUseAsProfilePhoto,
+              useAsProfile,
+              const ValueKey('personProfilePhotoSelected'),
+            ),
+          if (onlyHere)
+            item(
+              l10n.personMoveToTheirLibrary(name),
+              onToLibrary,
+              const ValueKey('personToTheirLibrarySelected'),
+            )
+          else
+            item(
+              l10n.personToLibrary,
+              onToLibrary,
+              const ValueKey('personToLibrarySelected'),
+            ),
+          item(l10n.personMoveTo, onMove, const ValueKey('personMoveSelected')),
+          item(
+            l10n.selectionDelete,
+            onDelete,
+            const ValueKey('personDeleteSelected'),
+            destructive: true,
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          child: Text(l10n.actionCancel),
+        ),
       ),
     );
   }
