@@ -1228,6 +1228,43 @@ void main() {
       },
     );
 
+    testWidgets('a backed-up photo missing from this phone offers Download, '
+        'not "no longer available"', (tester) async {
+      final restored = AssetRecord(
+        localId: 'photo:elsewhere',
+        contentHash: 'elsewhere',
+        platform: 'ios',
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+        derivatives: const {
+          DerivativeKind.original: DerivativeState(
+            status: UploadStatus.uploaded,
+            destinationKey: 'originals/elsewhere.jpg',
+          ),
+        },
+      );
+      await tester.pumpWidget(
+        _wrap(
+          DetailScreen(
+            records: [restored],
+            initialIndex: 0,
+            assetRecordStore: FakeAssetRecordStore(),
+            personStore: FakePersonStore(),
+            onDelete: (_) async => true,
+            onToggleFavorite: (_) async {},
+            resolvePhotoManagerFile: (_) async => null,
+            restoreOriginal: (_) async => null,
+            restoreThumbnail: (_) async => null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("This file isn't available anymore."), findsNothing);
+      await _scrollToInfoPanel(tester);
+      expect(find.text('Download Full Resolution'), findsOneWidget);
+    });
+
     testWidgets('the thumbnail fills the screen rather than sitting in it', (
       tester,
     ) async {

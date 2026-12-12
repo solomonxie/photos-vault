@@ -1214,6 +1214,13 @@ class _MediaPageState extends State<_MediaPage>
     setState(() {
       _resolvingPath = false;
       _path = file?.path;
+      // Not in this phone's Photos (a record restored from another phone)
+      // but backed up: shown as cloud-only, with Download, not as lost.
+      if (file == null &&
+          widget.record.stateOf(DerivativeKind.original).destinationKey !=
+              null) {
+        _localDeleted = true;
+      }
     });
     _initVideoIfNeeded();
   }
