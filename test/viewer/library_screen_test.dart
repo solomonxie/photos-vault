@@ -28,7 +28,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:photos_vault/photos/people_order.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../settings/fake_secure_store.dart';
@@ -617,16 +616,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 Selected'), findsOneWidget);
-    // Delete lives in More, away from Done.
-    for (final action in ['Album', 'Add Tag', 'More']) {
+    for (final action in ['Album', 'Delete', 'More']) {
       expect(find.text(action), findsOneWidget);
     }
     expect(find.text('Set Place'), findsNothing);
-    expect(find.text('Delete'), findsNothing);
+    expect(find.text('Add Tag'), findsNothing);
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    for (final action in ['Set Place', 'Adjust Date', 'Delete']) {
+    for (final action in ['Set Place', 'Adjust Date', 'Add Tag']) {
       expect(find.text(action), findsOneWidget);
     }
     await tester.tap(find.text('Cancel'));
@@ -1019,6 +1017,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('albumsEntry')));
+      await tester.pumpAndSettle();
     }
 
     Future<FakeAssetRecordStore> oneFavouriteVideo() async {
@@ -1043,7 +1043,7 @@ void main() {
 
       expect(
         find.byType(BuiltInAlbumCoverArt),
-        findsNWidgets(3),
+        findsNWidgets(4),
         reason: 'every built-in card coloured, none of them the clip itself',
       );
       expect(coverIcon(CupertinoIcons.heart_fill), findsOneWidget);
@@ -1062,7 +1062,7 @@ void main() {
 
       expect(
         find.byType(BuiltInAlbumCoverArt),
-        findsNWidgets(2),
+        findsNWidgets(3),
         reason: 'Favourites still coloured; Videos shows the chosen photo',
       );
       expect(coverIcon(CupertinoIcons.play_fill), findsNothing);
@@ -1109,15 +1109,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Favorites'), findsOneWidget);
+      expect(find.text('Favorites'), findsNothing);
       expect(find.text('Hidden'), findsOneWidget);
       expect(find.text('Recently Deleted'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('settingsFooter')));
+      await tester.pumpAndSettle();
       // The backup queue lives on Cloud Settings, with the buckets.
       expect(find.text('Backup Queue'), findsNothing);
       // The analyze queue lives under People.
       expect(find.text('Analyze Queue'), findsNothing);
       expect(find.text('Cloud Bucket'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const ValueKey('albumsEntry')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Favorites'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('manual:fav')), findsOneWidget);
@@ -1252,6 +1258,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const ValueKey('settingsFooter')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Cloud Bucket'));
       await tester.pumpAndSettle();
       await tester.pageBack();
@@ -1307,27 +1315,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final albumsY = tester.getCenter(find.text('Albums')).dy;
-      final peopleY = tester.getCenter(find.text('People')).dy;
+      final albumsY = tester
+          .getCenter(find.byKey(const ValueKey('albumsEntry')))
+          .dy;
+      final peopleY = tester
+          .getCenter(find.byKey(const ValueKey('peopleEntry')))
+          .dy;
       expect(albumsY, lessThan(peopleY));
-      // Past Favourites, Videos, Recently Added and Archive on the same row.
-      await tester.dragUntilVisible(
-        find.text('Nature'),
-        find
-            .ancestor(of: find.text('Videos'), matching: find.byType(ListView))
-            .first,
-        const Offset(-150, 0),
-      );
+      await tester.tap(find.byKey(const ValueKey('albumsEntry')));
       await tester.pumpAndSettle();
       expect(find.text('Nature'), findsOneWidget);
-
-      // A single horizontally-scrolling row, not a multi-row grid. The
-      // built-in Favourites and Videos cards come first, so the user's own
-      // albums are further along it.
-      expect(
-        tester.getCenter(find.text('Nature')).dy,
-        tester.getCenter(find.text('Archive')).dy,
-      );
 
       await tester.tap(find.text('Nature'));
       await tester.pumpAndSettle();
@@ -1335,65 +1332,6 @@ void main() {
       expect(find.byKey(const ValueKey('manual:trip')), findsOneWidget);
     },
   );
-
-  testWidgets('home People row follows the People sort', (tester) async {
-    final targetsStore = BackupTargetsStore(store: FakeSecureStore());
-    final recordStore = FakeAssetRecordStore();
-    for (final (id, at) in [
-      ('manual:old', DateTime(2001)),
-      ('manual:new', DateTime(2024)),
-    ]) {
-      await recordStore.upsert(
-        localId: id,
-        contentHash: id,
-        platform: 'ios',
-        sourceType: AssetSourceType.manualFile,
-        sourcePath: '/tmp/$id.jpg',
-        createdAt: at,
-        addedAt: DateTime(2026),
-      );
-    }
-    final personStore = FakePersonStore();
-    final amy = await personStore.create(name: 'Amy');
-    final zed = await personStore.create(name: 'Zed');
-    await personStore.addAssets(amy.id, ['manual:old']);
-    await personStore.addAssets(zed.id, ['manual:new']);
-    await tester.binding.setSurfaceSize(const Size(400, 3200));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    Future<void> pump() async {
-      await tester.pumpWidget(
-        _wrap(
-          LibraryScreen(
-            key: UniqueKey(),
-            assetRecordStore: recordStore,
-            thumbnailCache: _noThumbnails(recordStore),
-            syncJobStore: FakeSyncJobStore(),
-            albumStore: FakeAlbumStore(),
-            personStore: personStore,
-            backupTargetsStore: targetsStore,
-            backupCoordinator: BackupCoordinator(
-              targetsStore: targetsStore,
-              recordStore: recordStore,
-              s3Uploader: _UnusedS3Uploader(),
-            ),
-            aiAnalysisStore: FakeAiAnalysisStore(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    double x(String name) => tester.getCenter(find.text(name).first).dx;
-
-    // Default: last seen, most recent first.
-    await pump();
-    expect(x('Zed'), lessThan(x('Amy')));
-
-    await recordStore.setAppState(peopleSortKey, PeopleSort.name.name);
-    await pump();
-    expect(x('Amy'), lessThan(x('Zed')));
-  });
 
   testWidgets('People and Places each get a section; People opens its screen', (
     tester,
@@ -1436,21 +1374,19 @@ void main() {
 
     // Albums, People and Footprints are sections in their own right now —
     // there's no "Collections" heading above them to look for.
-    final albumsY = tester.getCenter(find.text('Albums')).dy;
-    final peopleY = tester.getCenter(find.text('People')).dy;
-    final footprintsY = tester.getCenter(find.text('Footprints')).dy;
-    final utilitiesY = tester.getCenter(find.text('More')).dy;
+    final albumsY = tester
+        .getCenter(find.byKey(const ValueKey('albumsEntry')))
+        .dy;
+    final peopleY = tester
+        .getCenter(find.byKey(const ValueKey('peopleEntry')))
+        .dy;
+    final footprintsY = tester
+        .getCenter(find.byKey(const ValueKey('footprintsPlaces')))
+        .dy;
     expect(albumsY, lessThan(peopleY));
     expect(peopleY, lessThan(footprintsY));
-    expect(footprintsY, lessThan(utilitiesY));
 
-    // People (no people configured) shows an empty-state hint below its
-    // header's own "More" button, which opens PeopleScreen.
-    expect(find.text('No people yet. Tap + to add someone.'), findsOneWidget);
-
-    // The section headers' browse-all button. It used to say "More",
-    // which now names the section holding the app's own tools.
-    await tester.tap(find.text('See All').first);
+    await tester.tap(find.byKey(const ValueKey('peopleEntry')));
     await tester.pumpAndSettle();
     expect(find.text('No people yet. Tap + to add someone.'), findsWidgets);
   });
@@ -1556,25 +1492,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // With no albums of the user's own, the section is still there — it has
-    // the one the library makes for itself.
-    expect(find.text('Albums'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('albumsEntry')));
+    await tester.pumpAndSettle();
+    // With no albums of the user's own, the page still has the ones the
+    // library makes for itself.
     expect(find.text('Videos'), findsOneWidget);
 
-    // Albums come before People.
-    expect(
-      tester.getCenter(find.text('Albums')).dy,
-      lessThan(tester.getCenter(find.text('People')).dy),
-    );
-
-    await tester.tap(
-      find.descendant(
-        of: find
-            .ancestor(of: find.text('Albums'), matching: find.byType(Row))
-            .first,
-        matching: find.byIcon(CupertinoIcons.add_circled),
-      ),
-    );
+    await tester.tap(find.byKey(const ValueKey('albumsPageAdd')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(CupertinoTextField).last, 'Japan');
     await tester.pump();
@@ -1585,53 +1509,6 @@ void main() {
     // Straight into the new album: the next question is what goes in it.
     expect(find.byType(AlbumScreen), findsOneWidget);
   });
-
-  testWidgets(
-    'People cards show each person\'s name and open their page on tap',
-    (tester) async {
-      final targetsStore = BackupTargetsStore(store: FakeSecureStore());
-      final recordStore = FakeAssetRecordStore();
-      await recordStore.upsert(
-        localId: 'manual:one',
-        contentHash: 'one',
-        platform: 'ios',
-        sourceType: AssetSourceType.manualFile,
-        sourcePath: '/tmp/one.jpg',
-      );
-      final personStore = FakePersonStore();
-      await personStore.create(name: 'Mia Chen');
-
-      await tester.binding.setSurfaceSize(const Size(400, 3200));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        _wrap(
-          LibraryScreen(
-            assetRecordStore: recordStore,
-            thumbnailCache: _noThumbnails(recordStore),
-            syncJobStore: FakeSyncJobStore(),
-            albumStore: FakeAlbumStore(),
-            personStore: personStore,
-            backupTargetsStore: targetsStore,
-            backupCoordinator: BackupCoordinator(
-              targetsStore: targetsStore,
-              recordStore: recordStore,
-              s3Uploader: _UnusedS3Uploader(),
-            ),
-            aiAnalysisStore: FakeAiAnalysisStore(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Mia Chen'), findsOneWidget);
-
-      await tester.tap(find.text('Mia Chen'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('No photos of this person yet.'), findsOneWidget);
-    },
-  );
 
   testWidgets('a new photo hidden once on screen is not queued for backup', (
     tester,
@@ -1862,8 +1739,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('manual:two')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('More'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
@@ -1917,8 +1792,6 @@ void main() {
 
     await showPhotos(tester);
     await tester.longPress(find.byKey(const ValueKey('manual:one')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
@@ -1980,6 +1853,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Coming back from Cloud Settings syncs everything still owed.
+    await tester.tap(find.byKey(const ValueKey('settingsFooter')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cloud Bucket'));
     await tester.pumpAndSettle();
     await tester.pageBack();
@@ -2028,6 +1903,9 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settingsFooter')));
     await tester.pumpAndSettle();
 
     // Last on the page, under the note that explains what there is to lose.
@@ -2270,6 +2148,8 @@ void _reloadCoalescing() {
     );
     await tester.pumpAndSettle();
     final state = tester.state<LibraryScreenState>(find.byType(LibraryScreen));
+    await tester.tap(find.byKey(const ValueKey('albumsEntry')));
+    await tester.pumpAndSettle();
     final reads = albums.memberReads;
 
     await recordStore.setFavorite('manual:a', true);

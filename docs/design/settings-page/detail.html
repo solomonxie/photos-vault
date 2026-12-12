@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Settings C detail</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:14px -apple-system,system-ui,sans-serif;padding:24px}
+h1{font-size:18px;margin:0 0 4px}p.sub{color:#999;margin:0 0 24px}
+.row{display:flex;gap:24px;flex-wrap:wrap}
+.col{width:260px}.col h2{font-size:14px;margin:0 0 4px}.col p{color:#999;font-size:12px;margin:0 0 10px;min-height:64px}
+.phone{position:relative;width:260px;height:540px;border-radius:32px;background:#000;border:6px solid #2c2c2e;overflow:hidden;font-size:12px}
+.nav{padding:12px 14px 0;display:flex;justify-content:space-between;align-items:center;height:30px}
+.nav b{font-size:24px}.gear{font-size:18px;color:#0a84ff}
+.pill{background:#2c2c2e;border-radius:14px;padding:4px 9px;font-size:11px}
+.sec{padding:10px 14px 4px;font-size:11px;color:#888;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:0 0}
+.grid i{aspect-ratio:1;background:linear-gradient(135deg,#3a7bd5,#f09819)}.grid i:nth-child(2n){background:linear-gradient(135deg,#00d2ff,#3a7bd5)}.grid i:nth-child(3n){background:linear-gradient(135deg,#f09819,#c33)}
+.list{margin:0 12px;background:#2c2c2e;border-radius:10px;overflow:hidden}
+.list div{padding:9px 12px;border-top:1px solid #3a3a3c;display:flex;align-items:center;gap:8px}
+.list div:first-child{border:0}.list u{text-decoration:none;display:inline-block;width:18px;height:18px;border-radius:5px;flex:none}
+.list em{margin-left:auto;color:#777;font-style:normal}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:56px;background:#161618;display:flex;justify-content:space-around;align-items:center;font-size:10px;color:#888;text-align:center}
+.tabbar span{display:block;font-size:18px}.tabbar .on{color:#0a84ff}
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;background:#1c1c1e;border-radius:16px;overflow:hidden}
+.sheet div{padding:11px 16px;border-top:1px solid #333}.sheet div:first-child{border:0}
+.avatar{width:26px;height:26px;border-radius:13px;background:#555;display:inline-block}
+.hero{margin:6px 12px 10px;background:#2c2c2e;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center}
+.hero .avatar{width:40px;height:40px;border-radius:20px}
+.dot{width:8px;height:8px;border-radius:4px;background:#30d158;display:inline-block}
+.note{color:#888;font-size:10px;padding:8px 18px}
+.red{color:#ff453a}.blue{color:#0a84ff}
+
+.col{width:260px}.col p{min-height:58px}
+.pill{display:inline-flex;gap:5px;align-items:center}
+.ok{background:#12301c;color:#30d158}.up{background:#10243f;color:#64a8ff}.warn{background:#3a2a0c;color:#ffb340}.bad{background:#3d1512;color:#ff6961}
+.pill.ok,.pill.up,.pill.warn,.pill.bad{font-weight:600}
+.bar{height:4px;background:#3a3a3c;border-radius:2px;margin:6px 0 2px}.bar i{display:block;height:4px;width:62%;background:#0a84ff;border-radius:2px}
+.card{margin:6px 12px 8px;background:#2c2c2e;border-radius:12px;padding:11px 12px}
+.card .t{font-weight:600;font-size:13px}.card .s{color:#999;font-size:11px;margin-top:2px}
+.btn{display:inline-block;margin-top:8px;background:#0a84ff;border-radius:8px;padding:5px 12px;font-size:11px;font-weight:600}
+.btn.g{background:#3a3a3c}
+.sub{color:#777;font-size:10px}
+.chev{color:#555}
+.list div .s2{display:block;color:#888;font-size:10px}
+.list div>span{flex:1}
+.cap{margin:12px 0 0;font-size:11px;color:#aaa;line-height:1.5}
+</style>
+<h1>C · Backup pill + Settings — detail</h1>
+<p class="sub">Pill states, what it opens, and the Settings page. Only the pill is new on Library; every row from "More" moves into Settings.</p>
+<div class="row" style="margin-bottom:28px">
+<div class="col" style="width:560px"><h2>1 · Pill states (top-right of Library)</h2>
+<p style="min-height:0">Shows the worst current state. Tap anywhere on it → Settings (the backup card at its top explains the state). Hidden when nothing to say? No — always present, it is also the gear.</p>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:13px">
+<div style="display:flex;gap:14px;align-items:center"><span class="pill ok">● Backed up ⚙︎</span><span class="sub">Everything in your bucket / iCloud is current</span></div>
+<div style="display:flex;gap:14px;align-items:center"><span class="pill up">↑ 120 left ⚙︎</span><span class="sub">Uploading; count falls live</span></div>
+<div style="display:flex;gap:14px;align-items:center"><span class="pill warn">⏸ Paused ⚙︎</span><span class="sub">Low power, cellular-only, or you paused it</span></div>
+<div style="display:flex;gap:14px;align-items:center"><span class="pill bad">! Not backed up ⚙︎</span><span class="sub">No bucket set up, or sign-in failed</span></div>
+<div style="display:flex;gap:14px;align-items:center"><span class="pill" style="background:#2c2c2e;color:#ccc">⚙︎</span><span class="sub">While a selection is active: gear only, pill collapses</span></div>
+</div></div>
+</div>
+<div class="row">
+
+<div class="col"><h2>2 · Library, uploading</h2><p>Library page ends at Footprints now. No "More" header, no Privacy note, no red button.</p>
+<div class="phone"><div class="nav"><b>Library</b><span class="pill up">↑ 120 left ⚙︎</span></div>
+<div class="sec">Albums</div><div class="grid"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="sec">People</div><div class="grid"><i></i><i></i><i></i></div>
+<div class="sec">Footprints</div><div class="list"><div>Places<em>12</em></div><div>Plans<em>3</em></div></div>
+<div class="tabbar"><div class="on"><span>▦</span>Library</div><div><span>◔</span>Search</div></div></div></div>
+
+<div class="col"><h2>3 · Settings, healthy</h2><p>Top card is the pill's long form. Rows keep today's icons and order, grouped.</p>
+<div class="phone"><div class="nav"><span class="blue">‹ Library</span><b style="font-size:15px">Settings</b><span style="width:50px"></span></div>
+<div class="card" style="margin-top:10px"><div class="t"><span style="color:#30d158">●</span> Backed up</div><div class="s">13,960 photos in bucket · iCloud data 41 MB<br>Last backup today 09:12</div></div>
+<div class="sec">Backup &amp; storage</div><div class="list"><div><u style="background:#30b0c7"></u><span>Cloud backups</span><em class="chev">›</em></div><div><u style="background:#ff9f0a"></u><span>Free up space</span><em>3 ›</em></div></div>
+<div class="sec">App</div><div class="list"><div><u style="background:#0a84ff"></u><span>Language</span><em>English ›</em></div><div><u style="background:#5e5ce6"></u><span>Developer options</span><em class="chev">›</em></div></div>
+<div class="sec">Library</div><div class="list"><div><u style="background:#8e8e93"></u><span>Hidden album</span><em class="chev">›</em></div><div><u style="background:#ff453a"></u><span>Recently Deleted</span><em>42 ›</em></div></div>
+</div></div>
+
+<div class="col"><h2>4 · Settings, uploading</h2><p>Card turns into progress with Pause. Tapping the card opens Cloud backups for detail.</p>
+<div class="phone"><div class="nav"><span class="blue">‹ Library</span><b style="font-size:15px">Settings</b><span style="width:50px"></span></div>
+<div class="card" style="margin-top:10px"><div class="t" style="color:#64a8ff">↑ Backing up · 120 left</div><div class="bar"><i></i></div><div class="s">3.1 GB of 5.0 GB · on Wi-Fi</div><span class="btn g">Pause</span></div>
+<div class="sec">Backup &amp; storage</div><div class="list"><div><u style="background:#30b0c7"></u><span>Cloud backups</span><em class="chev">›</em></div><div><u style="background:#ff9f0a"></u><span>Free up space</span><em>3 ›</em></div></div>
+<div class="sec">App</div><div class="list"><div><u style="background:#0a84ff"></u><span>Language</span><em>English ›</em></div><div><u style="background:#5e5ce6"></u><span>Developer options</span><em class="chev">›</em></div></div>
+<div class="sec">Library</div><div class="list"><div><u style="background:#8e8e93"></u><span>Hidden album</span><em class="chev">›</em></div><div><u style="background:#ff453a"></u><span>Recently Deleted</span><em>42 ›</em></div></div>
+</div></div>
+
+<div class="col"><h2>5 · Settings, no bucket</h2><p>Red state gives the one next action. Same top slot, so nothing shifts around.</p>
+<div class="phone"><div class="nav"><span class="blue">‹ Library</span><b style="font-size:15px">Settings</b><span style="width:50px"></span></div>
+<div class="card" style="margin-top:10px"><div class="t" style="color:#ff6961">! Not backed up</div><div class="s">No bucket is set up. This iPhone holds the only copy of your photos.</div><span class="btn">Set up a bucket</span></div>
+<div class="sec">Backup &amp; storage</div><div class="list"><div><u style="background:#30b0c7"></u><span>Cloud backups</span><em class="chev">›</em></div><div><u style="background:#ff9f0a"></u><span>Free up space</span><em class="chev">›</em></div></div>
+<div class="sec">App</div><div class="list"><div><u style="background:#0a84ff"></u><span>Language</span><em>English ›</em></div><div><u style="background:#5e5ce6"></u><span>Developer options</span><em class="chev">›</em></div></div>
+<div class="sec">Library</div><div class="list"><div><u style="background:#8e8e93"></u><span>Hidden album</span><em class="chev">›</em></div><div><u style="background:#ff453a"></u><span>Recently Deleted</span><em>42 ›</em></div></div>
+</div></div>
+
+<div class="col"><h2>6 · Settings, scrolled to end</h2><p>Privacy note, "Where your photos live" and the destructive button end the page, as they end Library today.</p>
+<div class="phone"><div class="nav"><span class="blue">‹ Library</span><b style="font-size:15px">Settings</b><span style="width:50px"></span></div>
+<div class="sec" style="margin-top:6px">Privacy</div>
+<div class="card"><div class="s" style="color:#bbb">Your photos stay on this iPhone and in your own bucket. Nothing is sent to us.</div></div>
+<div class="list"><div><span>Where your photos live</span><em class="chev">›</em></div></div>
+<div style="text-align:center;margin:22px 0 4px"><span class="red" style="background:#2c2c2e;padding:9px 22px;border-radius:10px;display:inline-block">Remove all app data</span></div>
+<div style="text-align:center;color:#777;margin-top:16px">Enter demo mode</div>
+</div></div>
+
+</div>

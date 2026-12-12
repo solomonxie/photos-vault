@@ -2456,5 +2456,21 @@
   "playStyleKenBurns": "Pan & zoom",
   "playStyleFramed": "Framed",
   "playSeconds": "Seconds per photo",
-  "detailEditDuplicateOption": "Duplicate"
+  "detailEditDuplicateOption": "Duplicate",
+  "settingsHomeTitle": "Settings",
+  "settingsGroupBackup": "Backup & Storage",
+  "settingsGroupApp": "App",
+  "settingsGroupLibrary": "Library",
+  "backupStatusDone": "Backed up",
+  "backupStatusDoneBody": "Everything is saved to your bucket.",
+  "backupStatusLeft": "{count} left",
+  "@backupStatusLeft": {"placeholders": {"count": {"type": "int"}}},
+  "backupStatusLeftBody": "{count, plural, one{1 photo is still uploading.} other{{count} photos are still uploading.}}",
+  "@backupStatusLeftBody": {"placeholders": {"count": {"type": "int"}}},
+  "backupStatusPaused": "Paused",
+  "backupStatusPausedBody": "{count, plural, one{1 photo is waiting. Uploads are paused.} other{{count} photos are waiting. Uploads are paused.}}",
+  "@backupStatusPausedBody": {"placeholders": {"count": {"type": "int"}}},
+  "backupStatusNone": "Not backed up",
+  "backupStatusNoneBody": "No bucket is set up. This iPhone holds the only copy. Tap to set one up.",
+  "libraryBrowseHeading": "Browse"
 }

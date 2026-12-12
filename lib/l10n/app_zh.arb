@@ -1762,5 +1762,21 @@
   "playStyleKenBurns": "平移缩放",
   "playStyleFramed": "相框",
   "playSeconds": "每张秒数",
-  "detailEditDuplicateOption": "复制一份"
+  "detailEditDuplicateOption": "复制一份",
+  "settingsHomeTitle": "设置",
+  "settingsGroupBackup": "备份与存储",
+  "settingsGroupApp": "应用",
+  "settingsGroupLibrary": "图库",
+  "backupStatusDone": "已备份",
+  "backupStatusDoneBody": "所有内容都已保存到你的存储桶。",
+  "backupStatusLeft": "剩 {count}",
+  "@backupStatusLeft": {"placeholders": {"count": {"type": "int"}}},
+  "backupStatusLeftBody": "{count, plural, other{还有 {count} 张照片正在上传。}}",
+  "@backupStatusLeftBody": {"placeholders": {"count": {"type": "int"}}},
+  "backupStatusPaused": "已暂停",
+  "backupStatusPausedBody": "{count, plural, other{{count} 张照片在等待，上传已暂停。}}",
+  "@backupStatusPausedBody": {"placeholders": {"count": {"type": "int"}}},
+  "backupStatusNone": "未备份",
+  "backupStatusNoneBody": "尚未设置存储桶，这台 iPhone 上是唯一的副本。点按以设置。",
+  "libraryBrowseHeading": "浏览"
 }

@@ -110,10 +110,10 @@ import 'developer_options_screen.dart';
 import 'favorites_screen.dart';
 import 'resize_photos.dart';
 import 'select_all.dart';
+import 'settings_home_screen.dart';
 import 'people_screen.dart';
 import 'photo_grid_layout.dart';
 import 'person_avatar.dart';
-import 'person_page_screen.dart';
 import 'owner_gate.dart';
 import 'private_album_gate.dart';
 import 'private_album_screen.dart';
@@ -593,7 +593,6 @@ class LibraryScreenState extends State<LibraryScreen>
   Map<String, String> _personFirstPhotos = const {};
 
   bool _busy = false;
-  bool _removingAppData = false;
 
   /// Non-null while "hold a photo to select" mode is on — the set of
   /// `localId`s the batch actions apply to. Entering or leaving the mode
@@ -766,6 +765,12 @@ class LibraryScreenState extends State<LibraryScreen>
     }
     _missingDebounce?.cancel();
     syncQueue.draining.removeListener(_onDrainingChanged);
+    syncQueue.jobs.removeListener(_updateBackupStatus);
+    syncQueue.paused.removeListener(_updateBackupStatus);
+    _statusDebounce?.cancel();
+    _albumsTick.dispose();
+    _backupStatus.dispose();
+    _removingAppData.dispose();
     _fixQueue.removeListener(_onFixQueueChanged);
     _fixLeft.dispose();
     _footprints.dispose();
@@ -851,6 +856,9 @@ class LibraryScreenState extends State<LibraryScreen>
     _watchPhotoLibrary();
     unawaited(_countFootprints());
     syncQueue.draining.addListener(_onDrainingChanged);
+    syncQueue.jobs.addListener(_updateBackupStatus);
+    syncQueue.paused.addListener(_updateBackupStatus);
+    unawaited(_loadHasBucket());
     _fixQueue.addListener(_onFixQueueChanged);
     _init();
     _screenshotHook();
@@ -939,6 +947,80 @@ class LibraryScreenState extends State<LibraryScreen>
   /// The Suggestions row shows a run draining from anywhere in the app:
   /// items left, null while idle. Only that row listens.
   final _fixLeft = ValueNotifier<int?>(null);
+
+  final _backupStatus = ValueNotifier(const BackupStatus(BackupState.backedUp));
+  bool? _hasBucket;
+  final _removingAppData = ValueNotifier(false);
+
+  Timer? _statusDebounce;
+
+  /// The queue churns job by job; the card only needs where it settles.
+  void _updateBackupStatus() {
+    _statusDebounce?.cancel();
+    _statusDebounce = Timer(const Duration(seconds: 1), () {
+      _backupStatus.value = BackupStatus.of(
+        jobs: syncQueue.jobs.value,
+        paused: syncQueue.paused.value,
+        hasBucket: _hasBucket,
+      );
+    });
+  }
+
+  Future<void> _loadHasBucket() async {
+    try {
+      _hasBucket = (await _backupTargetsStore.loadAll()).isNotEmpty;
+    } catch (_) {
+      // Keychain unavailable: say nothing rather than "Not backed up".
+    }
+    if (mounted) _updateBackupStatus();
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (routeContext) => SettingsHomeScreen(
+          status: _backupStatus,
+          suggestionsLeft: _fixLeft,
+          demoActive: DemoFlag.active,
+          onCloud: _openCloudBackups,
+          onSuggestions: () => _push(
+            SuggestionsScreen(
+              store: assetRecordStore,
+              targetsStore: _backupTargetsStore,
+              advisor: _storageAdvisor,
+              queue: _fixQueue,
+              scan: _flagScan,
+              onOpenAsset: _openById,
+              albumStore: _albumStore,
+              personStore: _personStore,
+              aiAnalysisStore: _aiAnalysisStore,
+            ),
+          ),
+          onLanguage: _pickLanguage,
+          onDeveloper: () => _push(
+            DeveloperOptionsScreen(
+              personStore: _personStore,
+              assetRecordStore: assetRecordStore,
+              analysisStore: _aiAnalysisStore,
+            ),
+          ),
+          onSafety: _openSafety,
+          removing: _removingAppData,
+          onRemoveAll: _confirmRemoveAppData,
+          // The library is rebuilt on the other side of the switch.
+          onDemoToggle: () {
+            Navigator.of(routeContext).pop();
+            unawaited(_toggleDemoMode());
+          },
+          onDemoReset: () {
+            Navigator.of(routeContext).pop();
+            unawaited(_confirmDemoReset());
+          },
+        ),
+      ),
+    );
+    if (mounted) unawaited(_loadHasBucket());
+  }
 
   void _onFixQueueChanged() {
     _fixLeft.value = _fixQueue.running ? _fixQueue.left : null;
@@ -1727,13 +1809,13 @@ class LibraryScreenState extends State<LibraryScreen>
     setState(() {
       _loaded = true;
       _albums = albums;
+      _albumsTick.value++;
       _albumAssets = albumAssets;
       _builtInCovers = builtInCovers;
       _people = people;
       _personPhotoCounts = personPhotoCounts;
       _personFirstPhotos = personFirstPhotos;
       _earlyAlbumCounts = null;
-      _earlyPeople = false;
       if (newIndex != null) _applyLibrary(newIndex);
     });
     _rememberCollections();
@@ -1741,7 +1823,6 @@ class LibraryScreenState extends State<LibraryScreen>
 
   /// Last launch's rows, until the first full reload replaces them.
   Map<String, int>? _earlyAlbumCounts;
-  bool _earlyPeople = false;
   String? _summaryWritten;
 
   /// People and Albums as they were last time, straight after the newest
@@ -1774,7 +1855,6 @@ class LibraryScreenState extends State<LibraryScreen>
         _people = known;
         _personPhotoCounts = summary.personCounts;
         _personFirstPhotos = summary.personFirsts;
-        _earlyPeople = true;
       });
     } catch (_) {
       // The full reload draws them a moment later.
@@ -3288,13 +3368,94 @@ class LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
-  void _openPerson(Person person) => _push(
-    PersonPageScreen(
-      person: person,
-      personStore: _personStore,
-      assetRecordStore: assetRecordStore,
-      aiAnalysisStore: _aiAnalysisStore,
-      faceIdentity: _faceIdentity,
+  /// Favourites, Videos, Recently Added, Archive, then the user's own. The
+  /// first four aren't albums anybody made — they're groupings the library
+  /// can always answer for itself, so they're always there and there's
+  /// nothing to delete.
+  Widget _albumCard(AppLocalizations l10n, int i) => switch (i) {
+    0 => _AlbumCard(
+      album: _builtInAlbum(
+        BuiltInAlbum.favorites,
+        l10n.collectionsFavoritesRow,
+      ),
+      builtIn: BuiltInAlbum.favorites,
+      records: _favorites,
+      onTap: () => _push(
+        FavoritesScreen(
+          assetRecordStore: assetRecordStore,
+          notes: _albumStore.noteBook(BuiltInAlbum.favorites.id),
+        ),
+      ),
+    ),
+    1 => _AlbumCard(
+      album: _builtInAlbum(BuiltInAlbum.videos, l10n.albumsVideosName),
+      builtIn: BuiltInAlbum.videos,
+      records: _videos,
+      onTap: _openVideos,
+    ),
+    2 => _AlbumCard(
+      album: _builtInAlbum(
+        BuiltInAlbum.recentlyAdded,
+        l10n.albumsRecentlyAddedName,
+      ),
+      builtIn: BuiltInAlbum.recentlyAdded,
+      records: _recentlyAdded,
+      onTap: _openRecentlyAdded,
+    ),
+    3 => _AlbumCard(
+      album: _builtInAlbum(BuiltInAlbum.archive, l10n.archiveAlbumName),
+      builtIn: BuiltInAlbum.archive,
+      records: _archived,
+      onTap: _openArchive,
+    ),
+    _ => _AlbumCard(
+      album: _albums[i - 4],
+      records: _albumAssets[_albums[i - 4].id] ?? const [],
+      count: _earlyAlbumCounts?[_albums[i - 4].id],
+      onTap: () => _openAlbum(_albums[i - 4]),
+      onDelete: () => _confirmDeleteAlbum(_albums[i - 4]),
+    ),
+  };
+
+  /// Rebuilds the Albums page when the library reloads under it.
+  final _albumsTick = ValueNotifier(0);
+
+  void _openAlbumsPage() => _push(
+    ListenableBuilder(
+      listenable: _albumsTick,
+      builder: (context, _) {
+        final l10n = AppLocalizations.of(context)!;
+        return CupertinoPageScaffold(
+          backgroundColor: const Color(0xFF1C1C1E),
+          child: CustomScrollView(
+            slivers: [
+              CupertinoSliverNavigationBar(
+                largeTitle: Text(l10n.collectionsAlbums),
+                trailing: CupertinoButton(
+                  key: const ValueKey('albumsPageAdd'),
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  onPressed: _createAlbum,
+                  child: const Icon(CupertinoIcons.add),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 140 / 190,
+                  ),
+                  itemCount: _albums.length + 4,
+                  itemBuilder: (context, i) => _albumCard(l10n, i),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     ),
   );
 
@@ -3515,260 +3676,84 @@ class LibraryScreenState extends State<LibraryScreen>
     ),
   ];
 
+  Widget _entries(List<Widget> rows) => CupertinoListSection.insetGrouped(
+    margin: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+    backgroundColor: const Color(0xFF1C1C1E),
+    decoration: const BoxDecoration(
+      color: Color(0xFF2C2C2E),
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+    ),
+    children: rows,
+  );
+
   List<Widget> _trailingSlivers(
     AppLocalizations l10n,
     Set<String>? selection,
   ) => [
-    if (_all.isNotEmpty) ...[
-      SliverToBoxAdapter(
-        child: _SubsectionHeader(
-          title: l10n.collectionsAlbums,
-          onAdd: _createAlbum,
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: SizedBox(
-          height: 190,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            // Favourites, Videos, Recently Added, Archive, then the user's
-            // own. The first four aren't albums anybody made — they're groupings
-            // the library can always answer for itself, so they're always
-            // there and there's nothing to delete.
-            itemCount: _albums.length + 4,
-            separatorBuilder: (context, i) => const SizedBox(width: 12),
-            itemBuilder: (context, i) => SizedBox(
-              width: 140,
-              child: switch (i) {
-                0 => _AlbumCard(
-                  album: _builtInAlbum(
-                    BuiltInAlbum.favorites,
-                    l10n.collectionsFavoritesRow,
-                  ),
-                  builtIn: BuiltInAlbum.favorites,
-                  records: _favorites,
-                  onTap: () => _push(
-                    FavoritesScreen(
-                      assetRecordStore: assetRecordStore,
-                      notes: _albumStore.noteBook(BuiltInAlbum.favorites.id),
-                    ),
-                  ),
-                ),
-                1 => _AlbumCard(
-                  album: _builtInAlbum(
-                    BuiltInAlbum.videos,
-                    l10n.albumsVideosName,
-                  ),
-                  builtIn: BuiltInAlbum.videos,
-                  records: _videos,
-                  onTap: _openVideos,
-                ),
-                2 => _AlbumCard(
-                  album: _builtInAlbum(
-                    BuiltInAlbum.recentlyAdded,
-                    l10n.albumsRecentlyAddedName,
-                  ),
-                  builtIn: BuiltInAlbum.recentlyAdded,
-                  records: _recentlyAdded,
-                  onTap: _openRecentlyAdded,
-                ),
-                3 => _AlbumCard(
-                  album: _builtInAlbum(
-                    BuiltInAlbum.archive,
-                    l10n.archiveAlbumName,
-                  ),
-                  builtIn: BuiltInAlbum.archive,
-                  records: _archived,
-                  onTap: _openArchive,
-                ),
-                _ => _AlbumCard(
-                  album: _albums[i - 4],
-                  records: _albumAssets[_albums[i - 4].id] ?? const [],
-                  count: _earlyAlbumCounts?[_albums[i - 4].id],
-                  onTap: () => _openAlbum(_albums[i - 4]),
-                  onDelete: () => _confirmDeleteAlbum(_albums[i - 4]),
-                ),
-              },
-            ),
-          ),
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: _SubsectionHeader(
-          title: l10n.collectionsPeopleRow,
-          onMore: _openPeopleScreen,
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: _people.isEmpty
-            ? Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  l10n.peopleEmpty,
-                  style: const TextStyle(color: CupertinoColors.systemGrey),
-                ),
-              )
-            : SizedBox(
-                height: 150,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: _people.length,
-                  separatorBuilder: (context, i) => const SizedBox(width: 12),
-                  itemBuilder: (context, i) {
-                    final person = _people[i];
-                    return SizedBox(
-                      width: 100,
-                      child: _PersonCard(
-                        person: person,
-                        assetRecordStore: assetRecordStore,
-                        // Early, the library isn't read yet: each avatar
-                        // looks itself up.
-                        records: _earlyPeople
-                            ? null
-                            : assetRecordStore.visibleById,
-                        photoCount: _personPhotoCounts[person.id] ?? 0,
-                        firstPhoto: _personFirstPhotos[person.id],
-                        onTap: () => _openPerson(person),
-                      ),
-                    );
-                  },
-                ),
-              ),
-      ),
-      SliverToBoxAdapter(
-        child: _SubsectionHeader(
-          key: const ValueKey('footprintsHeader'),
-          title: l10n.footprintsTitle,
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: FootprintsHero(
-          placeSearch: _placeSearch,
-          placeGroups: _places,
-          onTap: _openPlaces,
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: ValueListenableBuilder(
-          valueListenable: _footprints,
-          builder: (context, counts, _) => CupertinoListSection.insetGrouped(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            backgroundColor: const Color(0xFF1C1C1E),
-            decoration: const BoxDecoration(
-              color: Color(0xFF2C2C2E),
-              borderRadius: BorderRadius.all(Radius.circular(10)),
-            ),
-            children: [
-              KeyedSubtree(
-                key: const ValueKey('footprintsPlaces'),
-                child: _row(
-                  icon: CupertinoIcons.map_pin_ellipse,
-                  color: CupertinoColors.systemTeal,
-                  title: l10n.footprintsPlaces,
-                  count: counts?.places,
-                  onTap: _openPlaces,
-                ),
-              ),
-              KeyedSubtree(
-                key: const ValueKey('footprintsPlans'),
-                child: _row(
-                  icon: CupertinoIcons.arrow_branch,
-                  color: CupertinoColors.systemIndigo,
-                  title: l10n.footprintsPlans,
-                  count: counts?.plans,
-                  onTap: _openTravelPlans,
-                ),
-              ),
-              if (_pastDay case final past?)
-                KeyedSubtree(
-                  key: const ValueKey('footprintsOnThisDay'),
-                  child: _row(
-                    icon: CupertinoIcons.clock,
-                    color: CupertinoColors.systemPink,
-                    title: l10n.footprintsOnThisDay(
-                      past.place,
-                      '${past.day.year}',
-                    ),
-                    onTap: () => _openPastDay(past),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ],
-    SliverToBoxAdapter(child: _SectionHeader(title: l10n.collectionsUtilities)),
     SliverToBoxAdapter(
-      child: CupertinoListSection.insetGrouped(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        backgroundColor: const Color(0xFF1C1C1E),
-        decoration: const BoxDecoration(
-          color: Color(0xFF2C2C2E),
-          borderRadius: BorderRadius.all(Radius.circular(10)),
-        ),
-        children: [
-          ValueListenableBuilder(
-            valueListenable: _fixLeft,
-            builder: (context, left, _) => _row(
-              icon: CupertinoIcons.chart_pie_fill,
-              color: CupertinoColors.systemOrange,
-              title: l10n.collectionsStorageRow,
-              count: left,
-              busy: left != null,
-              onTap: () => _push(
-                SuggestionsScreen(
-                  store: assetRecordStore,
-                  targetsStore: _backupTargetsStore,
-                  advisor: _storageAdvisor,
-                  queue: _fixQueue,
-                  scan: _flagScan,
-                  onOpenAsset: _openById,
-                  albumStore: _albumStore,
-                  personStore: _personStore,
-                  aiAnalysisStore: _aiAnalysisStore,
+      child: ValueListenableBuilder(
+        valueListenable: _footprints,
+        builder: (context, counts, _) => _entries([
+          if (_all.isNotEmpty) ...[
+            KeyedSubtree(
+              key: const ValueKey('albumsEntry'),
+              child: _row(
+                icon: CupertinoIcons.rectangle_stack_fill,
+                color: CupertinoColors.systemBlue,
+                title: l10n.collectionsAlbums,
+                onTap: _openAlbumsPage,
+              ),
+            ),
+            KeyedSubtree(
+              key: const ValueKey('peopleEntry'),
+              child: _row(
+                icon: CupertinoIcons.person_2_fill,
+                color: CupertinoColors.systemGreen,
+                title: l10n.collectionsPeopleRow,
+                count: _people.length,
+                onTap: _openPeopleScreen,
+              ),
+            ),
+            KeyedSubtree(
+              key: const ValueKey('footprintsPlaces'),
+              child: _row(
+                icon: CupertinoIcons.map_pin_ellipse,
+                color: CupertinoColors.systemTeal,
+                title: l10n.footprintsPlaces,
+                count: counts?.places,
+                onTap: _openPlaces,
+              ),
+            ),
+            KeyedSubtree(
+              key: const ValueKey('footprintsPlans'),
+              child: _row(
+                icon: CupertinoIcons.arrow_branch,
+                color: CupertinoColors.systemIndigo,
+                title: l10n.footprintsPlans,
+                count: counts?.plans,
+                onTap: _openTravelPlans,
+              ),
+            ),
+            if (_pastDay case final past?)
+              KeyedSubtree(
+                key: const ValueKey('footprintsOnThisDay'),
+                child: _row(
+                  icon: CupertinoIcons.clock,
+                  color: CupertinoColors.systemPink,
+                  title: l10n.footprintsOnThisDay(
+                    past.place,
+                    '${past.day.year}',
+                  ),
+                  onTap: () => _openPastDay(past),
                 ),
               ),
-            ),
-          ),
-          _row(
-            // Filled, like every other glyph in this list — the outline
-            // silo drawn for this row read as a different icon set. An
-            // archive box is what a bucket you own actually is: things put
-            // away somewhere safe, rather than a cloud (which reads as
-            // iCloud, the one thing this isn't).
-            icon: CupertinoIcons.archivebox_fill,
-            color: CupertinoColors.systemTeal,
-            title: l10n.collectionsCloudSettingsRow,
-            onTap: _openCloudBackups,
-          ),
-          _row(
-            icon: CupertinoIcons.globe,
-            color: CupertinoColors.systemBlue,
-            title: l10n.collectionsLanguageRow,
-            onTap: _pickLanguage,
-          ),
-          _row(
-            icon: CupertinoIcons.hammer_fill,
-            color: CupertinoColors.systemIndigo,
-            title: l10n.collectionsDeveloperRow,
-            onTap: () => _push(
-              DeveloperOptionsScreen(
-                personStore: _personStore,
-                assetRecordStore: assetRecordStore,
-                analysisStore: _aiAnalysisStore,
-              ),
-            ),
-          ),
+          ],
           _row(
             icon: CupertinoIcons.eye_slash_fill,
             color: CupertinoColors.systemGrey,
             title: l10n.collectionsHiddenRow,
-            // No count. A number here answers "is there a hidden album,
-            // and how big" for anyone holding the phone, before a single
-            // digit of the passcode is typed — which is the whole thing
-            // the gate exists not to answer. See DESIGN.md.
+            // No count: a number answers "is there a hidden album, and how
+            // big" before the passcode is typed. See DESIGN.md.
             onTap: _openPrivateAlbums,
           ),
           _row(
@@ -3780,51 +3765,18 @@ class LibraryScreenState extends State<LibraryScreen>
               RecentlyDeletedScreen(assetRecordStore: assetRecordStore),
             ),
           ),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(child: _SectionHeader(title: l10n.privacyHeading)),
-    const SliverToBoxAdapter(child: _PrivacyNote()),
-    // Below the note, not in the menu: it is the proof of what the note
-    // claims, so it sits where the claim is read.
-    SliverToBoxAdapter(child: _WhereCard(onTap: _openSafety)),
-    // The last thing on the page, under the note that explains what there
-    // is to lose. It lived in Cloud Settings, which is a page about where
-    // photos *go* — the wipe is about the whole app, so it belongs at the
-    // end of the whole app rather than filed under one of its parts.
-    SliverToBoxAdapter(
-      child: _RemoveAllDataButton(
-        busy: _removingAppData,
-        onPressed: _confirmRemoveAppData,
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: Center(
-        child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          minimumSize: Size.zero,
-          onPressed: _busy ? null : _toggleDemoMode,
-          child: Text(
-            DemoFlag.active ? l10n.demoModeExitRow : l10n.demoModeEnterRow,
-            style: const TextStyle(color: CupertinoColors.systemGrey),
-          ),
-        ),
-      ),
-    ),
-    if (DemoFlag.active)
-      SliverToBoxAdapter(
-        child: Center(
-          child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            minimumSize: Size.zero,
-            onPressed: _busy ? null : _confirmDemoReset,
-            child: Text(
-              l10n.settingsDemoResetRow,
-              style: const TextStyle(color: CupertinoColors.systemGrey),
+          KeyedSubtree(
+            key: const ValueKey('settingsFooter'),
+            child: _row(
+              icon: CupertinoIcons.settings_solid,
+              color: CupertinoColors.systemGrey,
+              title: l10n.settingsHomeTitle,
+              onTap: _openSettings,
             ),
           ),
-        ),
+        ]),
       ),
+    ),
     SliverToBoxAdapter(child: SizedBox(height: selection == null ? 24 : 140)),
   ];
 
@@ -3856,7 +3808,7 @@ class LibraryScreenState extends State<LibraryScreen>
       ),
     );
     if (includeHidden == null || !mounted) return;
-    setState(() => _removingAppData = true);
+    _removingAppData.value = true;
     var outcome = AppDataOutcome.done;
     try {
       // No prompt, no share sheet: the copies are simply taken, and then
@@ -3864,7 +3816,7 @@ class LibraryScreenState extends State<LibraryScreen>
       // `../settings/app_data_removal.dart` for why the order is what it is.
       outcome = await _appDataRemoval.run(includeHidden: includeHidden);
     } finally {
-      if (mounted) setState(() => _removingAppData = false);
+      _removingAppData.value = false;
     }
     if (mounted) await reload();
     if (outcome != AppDataOutcome.done && mounted) {
@@ -3895,41 +3847,14 @@ class LibraryScreenState extends State<LibraryScreen>
     int? count,
     bool busy = false,
     VoidCallback? onTap,
-  }) {
-    return CupertinoListTile(
-      leading: Container(
-        width: 29,
-        height: 29,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: Icon(icon, color: CupertinoColors.white, size: 17),
-      ),
-      title: Text(title),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (busy) ...[
-            const CupertinoActivityIndicator(radius: 7),
-            const SizedBox(width: 6),
-          ],
-          if (count != null)
-            Text(
-              '$count',
-              style: const TextStyle(color: CupertinoColors.systemGrey),
-            ),
-          const SizedBox(width: 4),
-          const Icon(
-            CupertinoIcons.chevron_forward,
-            size: 18,
-            color: CupertinoColors.systemGrey2,
-          ),
-        ],
-      ),
-      onTap: onTap,
-    );
-  }
+  }) => settingsRow(
+    icon: icon,
+    color: color,
+    title: title,
+    count: count,
+    busy: busy,
+    onTap: onTap,
+  );
 }
 
 class _AlbumCard extends StatelessWidget {
@@ -4071,302 +3996,6 @@ class _AlbumCard extends StatelessWidget {
   }
 }
 
-/// One Collections' "People" card — a round avatar (Photos-style, unlike
-/// Albums' square covers) + name + tagged-photo count, opening that
-/// person's page directly. Small and grid-packed (2 rows) rather than
-/// one big card per person, since a name+count needs far less width than an
-/// album cover.
-class _PersonCard extends StatelessWidget {
-  const _PersonCard({
-    required this.person,
-    required this.assetRecordStore,
-    required this.photoCount,
-    required this.firstPhoto,
-    required this.onTap,
-    this.records,
-  });
-
-  final Person person;
-  final AssetRecordStore assetRecordStore;
-  final Map<String, AssetRecord>? records;
-  final int photoCount;
-  final String? firstPhoto;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PersonAvatar.forPerson(
-          assetRecordStore: assetRecordStore,
-          person: person,
-          firstTaggedLocalId: firstPhoto,
-          records: records,
-          size: 92,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          person.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 13),
-        ),
-        Text(
-          '$photoCount',
-          style: const TextStyle(
-            color: CupertinoColors.systemGrey,
-            fontSize: 11,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// A face with nobody's name on it. Same circle as a person card so the
-/// row reads as one thing, but ringed rather than plain and captioned with
-/// the question instead of a name — it is not a person yet, and a card
-/// that looked like one would be claiming the app knows who this is.
-/// Last thing on the page, after everything configurable above it: what the
-/// app does with your photos, said once and in full.
-class _PrivacyNote extends StatelessWidget {
-  const _PrivacyNote();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(
-        color: Color(0xFF2C2C2E),
-        borderRadius: BorderRadius.all(Radius.circular(10)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.privacyTitle,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.privacyBody,
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: CupertinoColors.systemGrey,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Where Your Photos Are, as a card of its own under the privacy note:
-/// the way to check every copy the note talks about.
-class _WhereCard extends StatelessWidget {
-  const _WhereCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: CupertinoButton(
-        key: const ValueKey('where-your-photos-are'),
-        padding: const EdgeInsets.all(14),
-        color: const Color(0xFF2C2C2E),
-        borderRadius: const BorderRadius.all(Radius.circular(10)),
-        onPressed: onTap,
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: CupertinoColors.systemGreen.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(
-                CupertinoIcons.checkmark_shield_fill,
-                size: 20,
-                color: CupertinoColors.systemGreen,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.collectionsSafetyRow,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: CupertinoColors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    l10n.privacyCheckRow,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: CupertinoColors.systemGrey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              CupertinoIcons.chevron_right,
-              size: 15,
-              color: CupertinoColors.systemGrey2,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Remove All App Data, at the very foot of the page.
-///
-/// A bare red text button rather than a row in a list: it is not one of the
-/// things the page offers, it is the way out of all of them, and giving it a
-/// row would put it in reach of a thumb scrolling past.
-class _RemoveAllDataButton extends StatelessWidget {
-  const _RemoveAllDataButton({required this.busy, required this.onPressed});
-
-  final bool busy;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Center(
-        child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          minimumSize: Size.zero,
-          onPressed: busy ? null : onPressed,
-          child: busy
-              ? const CupertinoActivityIndicator(radius: 9)
-              : Text(
-                  l10n.settingsRemoveAllAppDataButton,
-                  style: const TextStyle(color: CupertinoColors.systemRed),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
-      child: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
-      ),
-    );
-  }
-}
-
-/// Albums, People, Places — each a section of the page, not a subsection of
-/// one. They used to sit under a "Collections" heading that named a category
-/// nobody was looking for: you look for people, or for a place, and the
-/// extra level only pushed all three further down.
-class _SubsectionHeader extends StatelessWidget {
-  const _SubsectionHeader({
-    super.key,
-    required this.title,
-    this.onMore,
-    this.onAdd,
-  });
-
-  final String title;
-
-  /// A "+" beside the title — the section's own create action (a new
-  /// album). Sits opposite [onMore], which is where the section goes on to
-  /// rather than what it makes.
-  final VoidCallback? onAdd;
-
-  /// Shows a "More" chevron beside the title (People's entry point to the
-  /// full `PeopleScreen`) instead of a separate trailing card in the row
-  /// below.
-  final VoidCallback? onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // Flexible, because a section title at this size plus a "More"
-          // beside it is wider than a phone in some languages.
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
-            ),
-          ),
-          if (onAdd != null)
-            CupertinoButton(
-              padding: EdgeInsets.zero,
-              minimumSize: Size.zero,
-              onPressed: onAdd,
-              child: const Icon(
-                CupertinoIcons.add_circled,
-                size: 22,
-                color: CupertinoColors.activeBlue,
-              ),
-            ),
-          if (onMore != null)
-            CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: onMore,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l10n.collectionsMoreButton,
-                    style: const TextStyle(color: CupertinoColors.systemGrey),
-                  ),
-                  const Icon(
-                    CupertinoIcons.chevron_forward,
-                    size: 16,
-                    color: CupertinoColors.systemGrey,
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The bar that replaces per-tile actions while photos are selected: the
-/// count and a way out up top, the batch actions below; the rarer ones and
-/// delete sit behind More.
 class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
     required this.count,
@@ -4436,7 +4065,8 @@ class _SelectionBar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
               // Three, not six: room for a thumb-sized target each. Delete
-              // lives in More — beside Done it was one slip from a mistake.
+              // is confirmed before anything goes, and is in Recently
+              // Deleted for 30 days.
               child: Row(
                 children: [
                   Expanded(
@@ -4448,9 +4078,9 @@ class _SelectionBar extends StatelessWidget {
                   ),
                   Expanded(
                     child: _SelectionAction(
-                      icon: CupertinoIcons.tag,
-                      label: l10n.selectionAddTag,
-                      onPressed: count == 0 ? null : onAddTag,
+                      icon: CupertinoIcons.trash,
+                      label: l10n.selectionDelete,
+                      onPressed: count == 0 ? null : onDelete,
                     ),
                   ),
                   Expanded(
@@ -4524,12 +4154,11 @@ class _SelectionBar extends StatelessWidget {
             child: Text(l10n.libraryHide),
           ),
           CupertinoActionSheetAction(
-            isDestructiveAction: true,
             onPressed: () {
               Navigator.of(sheetContext).pop();
-              onDelete();
+              onAddTag();
             },
-            child: Text(l10n.selectionDelete),
+            child: Text(l10n.selectionAddTag),
           ),
         ],
         cancelButton: CupertinoActionSheetAction(

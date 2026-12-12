@@ -28,8 +28,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Library'), findsOneWidget);
-    expect(find.text('More'), findsOneWidget);
+    expect(find.text('Library'), findsWidgets);
+    expect(find.byKey(const ValueKey('settingsFooter')), findsOneWidget);
   });
 
   testWidgets('renders Mandarin labels under zh locale', (tester) async {
@@ -51,7 +51,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('图库'), findsOneWidget);
-    expect(find.text('更多'), findsOneWidget);
+    expect(find.text('图库'), findsWidgets);
+    expect(find.byKey(const ValueKey('settingsFooter')), findsOneWidget);
   });
 }

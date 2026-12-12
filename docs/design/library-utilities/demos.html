@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Library utilities</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:14px -apple-system,system-ui,sans-serif;padding:24px}
+h1{font-size:18px;margin:0 0 4px}p.sub{color:#999;margin:0 0 24px}
+.row{display:flex;gap:24px;flex-wrap:wrap}
+.col{width:260px}.col h2{font-size:14px;margin:0 0 4px}.col p{color:#999;font-size:12px;margin:0 0 10px;min-height:64px}
+.phone{position:relative;width:260px;height:540px;border-radius:32px;background:#000;border:6px solid #2c2c2e;overflow:hidden;font-size:12px}
+.nav{padding:12px 14px 0;display:flex;justify-content:space-between;align-items:center;height:30px}
+.nav b{font-size:24px}.gear{font-size:18px;color:#0a84ff}
+.pill{background:#2c2c2e;border-radius:14px;padding:4px 9px;font-size:11px}
+.sec{padding:10px 14px 4px;font-size:11px;color:#888;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:0 0}
+.grid i{aspect-ratio:1;background:linear-gradient(135deg,#3a7bd5,#f09819)}.grid i:nth-child(2n){background:linear-gradient(135deg,#00d2ff,#3a7bd5)}.grid i:nth-child(3n){background:linear-gradient(135deg,#f09819,#c33)}
+.list{margin:0 12px;background:#2c2c2e;border-radius:10px;overflow:hidden}
+.list div{padding:9px 12px;border-top:1px solid #3a3a3c;display:flex;align-items:center;gap:8px}
+.list div:first-child{border:0}.list u{text-decoration:none;display:inline-block;width:18px;height:18px;border-radius:5px;flex:none}
+.list em{margin-left:auto;color:#777;font-style:normal}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:56px;background:#161618;display:flex;justify-content:space-around;align-items:center;font-size:10px;color:#888;text-align:center}
+.tabbar span{display:block;font-size:18px}.tabbar .on{color:#0a84ff}
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;background:#1c1c1e;border-radius:16px;overflow:hidden}
+.sheet div{padding:11px 16px;border-top:1px solid #333}.sheet div:first-child{border:0}
+.avatar{width:26px;height:26px;border-radius:13px;background:#555;display:inline-block}
+.hero{margin:6px 12px 10px;background:#2c2c2e;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center}
+.hero .avatar{width:40px;height:40px;border-radius:20px}
+.dot{width:8px;height:8px;border-radius:4px;background:#30d158;display:inline-block}
+.note{color:#888;font-size:10px;padding:8px 18px}
+.red{color:#ff453a}.blue{color:#0a84ff}
+
+.col{width:260px}.col p{min-height:58px}
+.pill{display:inline-flex;gap:5px;align-items:center}
+.ok{background:#12301c;color:#30d158}.up{background:#10243f;color:#64a8ff}.warn{background:#3a2a0c;color:#ffb340}.bad{background:#3d1512;color:#ff6961}
+.pill.ok,.pill.up,.pill.warn,.pill.bad{font-weight:600}
+.bar{height:4px;background:#3a3a3c;border-radius:2px;margin:6px 0 2px}.bar i{display:block;height:4px;width:62%;background:#0a84ff;border-radius:2px}
+.card{margin:6px 12px 8px;background:#2c2c2e;border-radius:12px;padding:11px 12px}
+.card .t{font-weight:600;font-size:13px}.card .s{color:#999;font-size:11px;margin-top:2px}
+.btn{display:inline-block;margin-top:8px;background:#0a84ff;border-radius:8px;padding:5px 12px;font-size:11px;font-weight:600}
+.btn.g{background:#3a3a3c}
+.sub{color:#777;font-size:10px}
+.chev{color:#555}
+.list div .s2{display:block;color:#888;font-size:10px}
+.list div>span{flex:1}
+.cap{margin:12px 0 0;font-size:11px;color:#aaa;line-height:1.5}
+
+.sbar{position:absolute;left:0;right:0;bottom:0;background:#1c1c1e;border-top:1px solid #333}
+.sbar .ttl{display:flex;justify-content:space-between;padding:9px 14px 0;font-weight:600;font-size:12px}
+.sbar .ttl span{color:#0a84ff;font-weight:400}
+.acts{display:flex;padding:4px 4px 14px}.acts div{flex:1;text-align:center;font-size:10px;color:#0a84ff;padding:6px 0}
+.acts div b{display:block;font-size:19px;font-weight:400;margin-bottom:1px}
+.acts .del{color:#ff453a}
+.big{margin:8px 12px 4px;background:#0a84ff;border-radius:10px;padding:10px;text-align:center;font-weight:600;font-size:13px}
+.sh{position:absolute;left:8px;right:8px;bottom:8px;background:#2c2c2e;border-radius:14px;overflow:hidden;font-size:13px}
+.sh div{padding:11px 14px;border-top:1px solid #3a3a3c;display:flex;gap:8px;align-items:center}.sh div:first-child{border:0}
+.sh .hd{font-size:10px;color:#888;text-transform:uppercase;padding:8px 14px 3px;border:0}
+.dim{position:absolute;inset:0;background:#0008}
+.chips{display:flex;gap:6px;padding:8px 12px 0;overflow:hidden}.chips span{background:#2c2c2e;border-radius:14px;padding:5px 10px;font-size:11px;white-space:nowrap}
+.old .acts div{font-size:8px;padding:6px 1px}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:6px}.photos i{aspect-ratio:1;background:linear-gradient(135deg,#3a7bd5,#f09819)}.photos i:nth-child(2n){background:linear-gradient(135deg,#00d2ff,#3a7bd5)}.photos i:nth-child(3n){background:linear-gradient(135deg,#f09819,#c33)}
+.photos i.s{outline:3px solid #0a84ff;outline-offset:-3px}
+
+.chips2{display:flex;gap:8px;padding:2px 14px 6px}.chips2 span{background:#2c2c2e;border-radius:16px;padding:6px 11px;font-size:12px;display:flex;gap:5px;align-items:center}
+.acard{width:78px;flex:none;font-size:10px;text-align:center}.acard i{display:block;width:78px;height:78px;border-radius:10px;background:#2c2c2e;margin-bottom:3px;font-style:normal;font-size:26px;line-height:78px}
+.car{display:flex;gap:8px;padding:0 14px;overflow:hidden}
+.two{display:flex;gap:8px;margin:0 12px}.two div{flex:1;background:#2c2c2e;border-radius:12px;padding:12px 10px;font-size:12px}.two b{display:block;font-size:20px;margin-bottom:6px;font-weight:400}
+</style><h1>Library — Hidden and Recently Deleted on the main page</h1><p class="sub">Hidden shows no count (a number would reveal the album). Settings stays as the last row.</p><div class="row"><div class="col"><h2>Today</h2><p>Only Settings at the foot. Hidden and Recently Deleted are two taps down inside Settings.</p><div class="phone"><div class="nav" style="height:34px"><b>Library</b><span></span></div><div class="sec">Albums</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">People</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">Footprints</div><div class="list"><div>Places<em>12</em></div></div><div class="list" style="margin-top:14px"><div><u style="background:#8e8e93"></u><span style="flex:1">Settings</span><em>›</em></div></div><div class="tabbar"><div class="on"><span>▦</span>Library</div><div><span>◔</span>Search</div></div></div></div><div class="col"><h2>A · One list at the foot</h2><p>Hidden, Recently Deleted, Settings together at the bottom of Library. One tap each. Scroll needed.</p><div class="phone"><div class="nav" style="height:34px"><b>Library</b><span></span></div><div class="sec">Albums</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">People</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">Footprints</div><div class="list"><div>Places<em>12</em></div></div><div class="list" style="margin-top:14px"><div><u style="background:#8e8e93"></u><span style="flex:1">Hidden</span><em>›</em></div><div><u style="background:#ff453a"></u><span style="flex:1">Recently Deleted</span><em>42 ›</em></div><div><u style="background:#8e8e93"></u><span style="flex:1">Settings</span><em>›</em></div></div><div class="tabbar"><div class="on"><span>▦</span>Library</div><div><span>◔</span>Search</div></div></div></div><div class="col"><h2>B · Cards in the Albums row</h2><p>Recently Deleted and Hidden join Videos / Recently Added / Archive as cards at the end of the carousel. Same pattern the app already has for built-ins.</p><div class="phone"><div class="nav" style="height:34px"><b>Library</b><span></span></div><div class="sec">Albums</div><div class="car"><div class="acard"><i style="background:linear-gradient(135deg,#3a7bd5,#f09819)"></i>Videos</div><div class="acard"><i style="background:linear-gradient(135deg,#00d2ff,#3a7bd5)"></i>Recent</div><div class="acard"><i style="background:linear-gradient(135deg,#f09819,#c33)"></i>Archive</div><div class="acard"><i>🗑</i>Deleted · 42</div></div><div class="sec">People</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">Footprints</div><div class="list"><div>Places<em>12</em></div></div><div class="list" style="margin-top:14px"><div><u style="background:#8e8e93"></u><span style="flex:1">Hidden</span><em>›</em></div><div><u style="background:#8e8e93"></u><span style="flex:1">Settings</span><em>›</em></div></div><div class="tabbar"><div class="on"><span>▦</span>Library</div><div><span>◔</span>Search</div></div></div></div><div class="col"><h2>C · Chips under the title</h2><p>Two small pills right under “Library”, always visible, never scrolled away. Settings stays at the foot.</p><div class="phone"><div class="nav" style="height:34px"><b>Library</b><span></span></div><div class="chips2"><span>🙈 Hidden</span><span>🗑 Deleted 42</span></div><div class="sec">Albums</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">People</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">Footprints</div><div class="list"><div>Places<em>12</em></div></div><div class="list" style="margin-top:14px"><div><u style="background:#8e8e93"></u><span style="flex:1">Settings</span><em>›</em></div></div><div class="tabbar"><div class="on"><span>▦</span>Library</div><div><span>◔</span>Search</div></div></div></div><div class="col"><h2>D · Two tiles above Settings</h2><p>Hidden and Recently Deleted as two side-by-side tiles, bigger targets than list rows, then the Settings row.</p><div class="phone"><div class="nav" style="height:34px"><b>Library</b><span></span></div><div class="sec">Albums</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">People</div><div class="grid"><i></i><i></i><i></i></div><div class="sec">Footprints</div><div class="list"><div>Places<em>12</em></div></div><div class="two" style="margin-top:14px"><div><b>🙈</b>Hidden</div><div><b>🗑</b>Recently Deleted<br><span style="color:#888">42</span></div></div><div class="list" style="margin-top:10px"><div><u style="background:#8e8e93"></u><span style="flex:1">Settings</span><em>›</em></div></div><div class="tabbar"><div class="on"><span>▦</span>Library</div><div><span>◔</span>Search</div></div></div></div></div>
