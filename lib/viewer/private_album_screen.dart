@@ -391,6 +391,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     _downloading = true;
     try {
       var sinceReload = 0;
+      var fetchedAny = false;
       while (mounted) {
         final next = _entriesWithoutRows
             .where((e) => !_downloadFailed.contains(e.objectKey))
@@ -402,7 +403,12 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
           next,
           download: true,
         );
-        if (record == null) _downloadFailed.add(next.objectKey);
+        if (record != null) {
+          fetchedAny = true;
+        } else {
+          _downloadFailed.add(next.objectKey);
+          if (fetchedAny) await _dropIfGone(next);
+        }
         if (!mounted) return;
         if (record != null && ++sinceReload >= 10) {
           sinceReload = 0;
@@ -420,6 +426,23 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     } finally {
       _downloading = false;
     }
+  }
+
+  /// A listed photo every bucket answers 404 for, and this phone holds no
+  /// copy of, is a ghost: its tile can never open. Dropped from the index
+  /// like a delete would, but only after this visit has fetched another
+  /// photo from the same buckets — so a wrong or unreachable bucket, which
+  /// 404s everything, never empties the album.
+  Future<void> _dropIfGone(IndexEntry entry) async {
+    final gallery = _gallery;
+    if (gallery == null || _onThisPhone.contains(entry.objectKey)) return;
+    if (!await gallery.isLostFromBucket(entry) || !mounted) return;
+    _dropFromView(entries: [entry]);
+    await _removal.delete(
+      keys: widget.albumKeys,
+      entries: [entry],
+      passphrases: _passphrases,
+    );
   }
 
   /// A photo held as a row and as a carrier under another name is shown
@@ -441,7 +464,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
         );
       }
       if (!mounted) return;
-      setState(() => _doomed = {..._superseded});
+      setState(() => _doomed = {..._doomed, ..._superseded});
       await _reload();
       await _reloadHoldings();
     } catch (_) {}
@@ -1215,7 +1238,11 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
   }) {
     final ids = {for (final r in records) r.localId};
     final keys = {for (final e in entries) e.objectKey};
+    // Their carriers stay in the bucket listing until the queued deletes
+    // land, and would otherwise come back as grey bucket-only tiles.
+    final carriers = _keysOf(records);
     setState(() {
+      _doomed = {..._doomed, ...carriers};
       _records = [
         for (final r in _records)
           if (!ids.contains(r.localId)) r,
@@ -1390,6 +1417,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       await _showNote(l10n.hiddenMoveNoKey);
       return;
     }
+    final asked = _selectedIds.length;
     final ids = await _selectionBroughtDown();
     if (!mounted) return;
     setState(() => _busy = true);
@@ -1421,7 +1449,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     _exitSelectMode();
     await _reload();
     if (!mounted) return;
-    final failed = ids.length - moved;
+    final failed = asked - moved;
     await _showNote(
       failed > 0 ? l10n.hiddenMoveFailed(failed) : l10n.hiddenMoveDone(moved),
     );

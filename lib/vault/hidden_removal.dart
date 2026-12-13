@@ -123,11 +123,16 @@ class HiddenRemoval {
     }
 
     if (keys != null) {
-      // Only a filed photo is listed in the index. An unfiled record was
-      // never in it, so its delete never reads or writes the index.
+      // A filed photo is listed for sure. An unfiled record may have been
+      // listed since (a scan of the bucket adds what it finds), and left
+      // there its tile outlives its carrier as a grey 404 — so it is
+      // taken out too, best effort: offline, the delete still goes ahead.
       if (filedKeys.isNotEmpty &&
           !await _unlist(keys, filedKeys, passphrases)) {
         return false;
+      }
+      if (recordCarrierKeys.isNotEmpty) {
+        await _unlist(keys, recordCarrierKeys, passphrases);
       }
       await _vaultStore.removeAll(keys, {...filedKeys, ...recordCarrierKeys});
     }
