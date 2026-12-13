@@ -509,32 +509,6 @@ class _DetailScreenState extends State<DetailScreen> {
     await _runLocalEdit(PhotoEditMode.crop);
   }
 
-  /// An identical copy beside the original: the file's own bytes, never
-  /// re-encoded.
-  Future<void> _duplicate() async {
-    final l10n = AppLocalizations.of(context)!;
-    final record = _records[_index];
-    final path = await _resolvePath(record);
-    if (!mounted) return;
-    if (path == null) {
-      _showMessage(l10n.detailFileUnavailable);
-      return;
-    }
-    try {
-      final created = await createDerivedAsset(
-        source: record,
-        bytes: await File(path).readAsBytes(),
-        extension: p.extension(path),
-        keepMotion: true,
-        store: widget.assetRecordStore,
-        personStore: _personStore,
-      );
-      if (mounted) _showEdited(created);
-    } catch (_) {
-      if (mounted) _showMessage(l10n.editFailed);
-    }
-  }
-
   Future<void> _runLocalEdit(PhotoEditMode mode) async {
     final l10n = AppLocalizations.of(context)!;
     final record = _records[_index];
@@ -550,15 +524,11 @@ class _DetailScreenState extends State<DetailScreen> {
       ),
     );
     if (result == null || !mounted) return;
-    if (result.duplicate) {
-      await _duplicate();
-      return;
-    }
     try {
       final created = await createDerivedAsset(
         source: record,
-        bytes: result.bytes!,
-        extension: result.extension ?? p.extension(path),
+        bytes: result.bytes,
+        extension: result.extension,
         store: widget.assetRecordStore,
         personStore: _personStore,
       );

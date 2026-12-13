@@ -17,18 +17,12 @@ int _previewWidth(BuildContext context) =>
     (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
         .round();
 
-/// The edited bytes, always meant to replace the original; or, with
-/// [duplicate], a request for an identical copy instead.
+/// The edited bytes, always meant to replace the original.
 class PhotoEditResult {
-  const PhotoEditResult(this.bytes, this.extension) : duplicate = false;
-  const PhotoEditResult.duplicate()
-    : bytes = null,
-      extension = null,
-      duplicate = true;
+  const PhotoEditResult(this.bytes, this.extension);
 
-  final Uint8List? bytes;
-  final String? extension;
-  final bool duplicate;
+  final Uint8List bytes;
+  final String extension;
 }
 
 /// Edit mode over one still image: Crop, Rotate and Resize tabs whose
@@ -258,12 +252,7 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
                 ),
               },
             ),
-            _Tabs(
-              tab: _tab,
-              onTab: (tab) => setState(() => _tab = tab),
-              onDuplicate: () =>
-                  Navigator.of(context).pop(const PhotoEditResult.duplicate()),
-            ),
+            _Tabs(tab: _tab, onTab: (tab) => setState(() => _tab = tab)),
           ],
         ),
       ),
@@ -272,15 +261,10 @@ class _PhotoEditScreenState extends State<PhotoEditScreen> {
 }
 
 class _Tabs extends StatelessWidget {
-  const _Tabs({
-    required this.tab,
-    required this.onTab,
-    required this.onDuplicate,
-  });
+  const _Tabs({required this.tab, required this.onTab});
 
   final PhotoEditMode tab;
   final ValueChanged<PhotoEditMode> onTab;
-  final VoidCallback onDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -341,13 +325,6 @@ class _Tabs extends StatelessWidget {
             l10n.resizeOption.replaceAll('…', ''),
             tab == PhotoEditMode.resize,
             () => onTab(PhotoEditMode.resize),
-          ),
-          item(
-            const ValueKey('editDuplicate'),
-            CupertinoIcons.doc_on_doc,
-            l10n.detailEditDuplicateOption,
-            false,
-            onDuplicate,
           ),
         ],
       ),

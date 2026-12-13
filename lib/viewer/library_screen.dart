@@ -25,6 +25,7 @@ import '../sync/sync_store.dart';
 import '../photos/writings_store.dart';
 import '../photos/place_search.dart';
 import '../photos/derived_asset.dart';
+import 'duplicate_photos.dart';
 import '../photos/flag_scan.dart';
 import '../photos/asset_removal.dart';
 import '../photos/library_metadata.dart';
@@ -2575,6 +2576,51 @@ class LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  Future<({List<AssetRecord> created, int skipped})> _copySelected() async {
+    setState(() => _busy = true);
+    try {
+      return await copyRecords(
+        _selectedRecords,
+        store: assetRecordStore,
+        personStore: _personStore,
+        pathOf: _filePathFor,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _reportSkipped(int skipped) {
+    if (mounted) showSkippedCopies(context, skipped);
+  }
+
+  Future<void> _batchDuplicate() async {
+    final copies = await _copySelected();
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) {
+      setState(() => _selection = null);
+      await reload();
+    }
+    _reportSkipped(copies.skipped);
+  }
+
+  /// The original stays; only the copy goes into the hidden album.
+  Future<void> _batchHideDuplicate() async {
+    final copies = await _copySelected();
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) {
+      final hidden = await _hideRecords(copies.created);
+      if (!hidden) {
+        await assetRecordStore.removeMany([
+          for (final c in copies.created) c.localId,
+        ]);
+      }
+      if (hidden && mounted) setState(() => _selection = null);
+      await reload();
+    }
+    _reportSkipped(copies.skipped);
+  }
+
   Future<void> _batchResize() async {
     final stills = [
       for (final r in _selectedRecords)
@@ -3594,6 +3640,8 @@ class LibraryScreenState extends State<LibraryScreen>
                         onAdjustDateTime: _batchAdjustDateTime,
                         onDelete: _batchDelete,
                         onHide: _batchHide,
+                        onHideDuplicate: _batchHideDuplicate,
+                        onDuplicate: _batchDuplicate,
                         onArchive: _batchArchive,
                         onResize: _batchResize,
                         onMoveToPerson: _batchMoveToPerson,
@@ -4004,6 +4052,8 @@ class _SelectionBar extends StatelessWidget {
     required this.onSetPlace,
     required this.onAdjustDateTime,
     required this.onHide,
+    required this.onHideDuplicate,
+    required this.onDuplicate,
     required this.onArchive,
     required this.onResize,
     required this.onDelete,
@@ -4017,6 +4067,8 @@ class _SelectionBar extends StatelessWidget {
   final VoidCallback onSetPlace;
   final VoidCallback onAdjustDateTime;
   final VoidCallback onHide;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onDuplicate;
   final VoidCallback onArchive;
   final VoidCallback onResize;
   final VoidCallback onDelete;
@@ -4152,6 +4204,22 @@ class _SelectionBar extends StatelessWidget {
               onHide();
             },
             child: Text(l10n.libraryHide),
+          ),
+          CupertinoActionSheetAction(
+            key: const ValueKey('selectionDuplicate'),
+            onPressed: () {
+              Navigator.of(sheetContext).pop();
+              onDuplicate();
+            },
+            child: Text(l10n.detailEditDuplicateOption),
+          ),
+          CupertinoActionSheetAction(
+            key: const ValueKey('selectionHideDuplicate'),
+            onPressed: () {
+              Navigator.of(sheetContext).pop();
+              onHideDuplicate();
+            },
+            child: Text(l10n.libraryHideDuplicate),
           ),
           CupertinoActionSheetAction(
             onPressed: () {

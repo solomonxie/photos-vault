@@ -15,6 +15,7 @@ import 'asset_grid_view.dart';
 import 'back_swipe_edge.dart';
 import 'delete_confirmation.dart';
 import 'detail_screen.dart';
+import 'duplicate_photos.dart';
 import 'play_screen.dart';
 import 'album_notes.dart';
 import 'private_album_gate.dart';
@@ -230,6 +231,46 @@ class _AlbumScreenState extends State<AlbumScreen> {
     await _reload();
   }
 
+  Future<void> _duplicateSelected() async {
+    final copies = await copyRecords(
+      _selectedRecords,
+      store: widget.assetRecordStore,
+      personStore: null,
+    );
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) _endSelecting();
+    await _reload();
+    if (mounted) showSkippedCopies(context, copies.skipped);
+  }
+
+  /// The originals stay; only the copies go into the hidden album.
+  Future<void> _hideDuplicateSelected() async {
+    final copies = await copyRecords(
+      _selectedRecords,
+      store: widget.assetRecordStore,
+      personStore: null,
+    );
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) {
+      final hidden = await hideIntoPrivateAlbum(
+        context,
+        assetRecordStore: widget.assetRecordStore,
+        records: copies.created,
+        onSettled: () {
+          if (mounted) _reload();
+        },
+      );
+      if (!hidden) {
+        await widget.assetRecordStore.removeMany([
+          for (final c in copies.created) c.localId,
+        ]);
+      }
+      if (hidden && mounted) _endSelecting();
+      await _reload();
+    }
+    if (mounted) showSkippedCopies(context, copies.skipped);
+  }
+
   /// Saved as it's typed, like the photo's own caption — an album note is a
   /// sentence, not a form, and a Save button on one field is a button that
   /// only exists to be forgotten.
@@ -443,6 +484,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     count: picked.length,
                     onRemove: _removeSelected,
                     onHide: _hideSelected,
+                    onHideDuplicate: _hideDuplicateSelected,
+                    onDuplicate: _duplicateSelected,
                     onFavorite: _favoriteSelected,
                     allFavorite:
                         picked.isNotEmpty &&
@@ -630,6 +673,8 @@ class _AlbumSelectionBar extends StatelessWidget {
     required this.count,
     required this.onRemove,
     required this.onHide,
+    required this.onHideDuplicate,
+    required this.onDuplicate,
     required this.onFavorite,
     required this.allFavorite,
     required this.onArchive,
@@ -640,6 +685,8 @@ class _AlbumSelectionBar extends StatelessWidget {
   final int count;
   final VoidCallback onRemove;
   final VoidCallback onHide;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onDuplicate;
   final VoidCallback onFavorite;
   final bool allFavorite;
   final VoidCallback onArchive;
@@ -759,6 +806,16 @@ class _AlbumSelectionBar extends StatelessWidget {
             key: const ValueKey('albumArchiveSelected'),
             onPressed: () => run(sheet, onArchive),
             child: Text(l10n.archiveAction),
+          ),
+          CupertinoActionSheetAction(
+            key: const ValueKey('albumHideDuplicateSelected'),
+            onPressed: () => run(sheet, onHideDuplicate),
+            child: Text(l10n.libraryHideDuplicate),
+          ),
+          CupertinoActionSheetAction(
+            key: const ValueKey('albumDuplicateSelected'),
+            onPressed: () => run(sheet, onDuplicate),
+            child: Text(l10n.detailEditDuplicateOption),
           ),
           CupertinoActionSheetAction(
             key: const ValueKey('albumDeleteSelected'),

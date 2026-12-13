@@ -18,6 +18,7 @@ import 'asset_grid_view.dart';
 import 'back_swipe_edge.dart';
 import 'delete_confirmation.dart';
 import 'detail_screen.dart';
+import 'duplicate_photos.dart';
 import 'photo_grid_layout.dart';
 import 'private_album_gate.dart';
 import 'select_all.dart';
@@ -163,6 +164,42 @@ class _AssetGroupScreenState extends State<AssetGroupScreen> {
     if (!hidden || !mounted) return;
     _drop({for (final r in picked) r.localId});
     _endSelecting();
+  }
+
+  /// The group is a fixed list, so a plain copy appears in the library, not
+  /// here.
+  Future<void> _duplicateSelected() async {
+    final copies = await copyRecords(
+      _selectedRecords,
+      store: widget.assetRecordStore,
+      personStore: null,
+    );
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) _endSelecting();
+    showSkippedCopies(context, copies.skipped);
+  }
+
+  Future<void> _hideDuplicateSelected() async {
+    final copies = await copyRecords(
+      _selectedRecords,
+      store: widget.assetRecordStore,
+      personStore: null,
+    );
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) {
+      final hidden = await hideIntoPrivateAlbum(
+        context,
+        assetRecordStore: widget.assetRecordStore,
+        records: copies.created,
+      );
+      if (!hidden) {
+        await widget.assetRecordStore.removeMany([
+          for (final c in copies.created) c.localId,
+        ]);
+      }
+      if (hidden && mounted) _endSelecting();
+    }
+    if (mounted) showSkippedCopies(context, copies.skipped);
   }
 
   late final _library = PhotoLibraryService(store: widget.assetRecordStore);
@@ -373,6 +410,8 @@ class _AssetGroupScreenState extends State<AssetGroupScreen> {
                     onFavorite: _favoriteSelected,
                     onArchive: _archiveSelected,
                     onHide: _hideSelected,
+                    onHideDuplicate: _hideDuplicateSelected,
+                    onDuplicate: _duplicateSelected,
                     onDelete: _deleteSelected,
                   ),
                 ),
@@ -445,6 +484,8 @@ class _GroupSelectionBar extends StatelessWidget {
     required this.onFavorite,
     required this.onArchive,
     required this.onHide,
+    required this.onHideDuplicate,
+    required this.onDuplicate,
     required this.onDelete,
   });
 
@@ -453,6 +494,8 @@ class _GroupSelectionBar extends StatelessWidget {
   final VoidCallback onFavorite;
   final VoidCallback onArchive;
   final VoidCallback onHide;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   @override
@@ -522,9 +565,45 @@ class _GroupSelectionBar extends StatelessWidget {
                 onDelete,
                 'groupDeleteSelected',
               ),
+              action(
+                CupertinoIcons.ellipsis_circle,
+                l10n.selectionMore,
+                () => _showMore(context, l10n),
+                'groupMoreSelected',
+              ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  void _showMore(BuildContext context, AppLocalizations l10n) {
+    Widget item(String label, VoidCallback on, String key) =>
+        CupertinoActionSheetAction(
+          key: ValueKey(key),
+          onPressed: () {
+            Navigator.of(context).pop();
+            on();
+          },
+          child: Text(label),
+        );
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (_) => CupertinoActionSheet(
+        title: Text(l10n.selectionTitle(count)),
+        actions: [
+          item(
+            l10n.libraryHideDuplicate,
+            onHideDuplicate,
+            'groupHideDuplicate',
+          ),
+          item(l10n.detailEditDuplicateOption, onDuplicate, 'groupDuplicate'),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
       ),
     );
   }

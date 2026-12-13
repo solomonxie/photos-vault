@@ -746,6 +746,9 @@
     }
   },
   "libraryHideStillInPhotos": "Hidden in this app, but still in Photos because you didn't allow it to be removed.",
+  "libraryHideDuplicate": "Hide Duplicate",
+  "libraryHideDuplicateSkipped": "{count, plural, one{1 photo was} other{{count} photos were}} skipped: only photos from Photos can be duplicated.",
+  "@libraryHideDuplicateSkipped": {"placeholders": {"count": {"type": "int"}}},
   "libraryHideFailed": "Couldn't copy the original, so the photo wasn't hidden.",
   "libraryDeleteBackupMissing": "This photo isn't in your bucket, so nothing was removed. It was marked as backed up by mistake and is back in the sync queue now.",
   "libraryDeleteBackupUnverifiable": "Couldn't reach your bucket to confirm the backup, so nothing was removed. Try again when you're back online.",
@@ -1810,7 +1813,7 @@
   "@suggestionsArchivedAmount": {"placeholders": {"count": {"type": "int"}}},
   "suggestionsKeptInPhotosTitle": "Still in Photos",
   "suggestionsKeptInPhotosHow": "These photos are on someone's page but still in Photos, which only mirrors your library. Tap to copy them here and remove them from Photos.",
-  "personPageHideUnder": "Hide Under Person",
+  "personPageHideUnder": "Hide",
   "personPageSelectHint": "Tap photos to select them.",
   "peopleFilterGroup": "Group",
   "peopleFilterMet": "Met",

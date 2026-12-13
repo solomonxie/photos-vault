@@ -19,6 +19,7 @@ import 'back_swipe_edge.dart';
 import 'asset_picker_screen.dart';
 import 'delete_confirmation.dart';
 import 'detail_screen.dart';
+import 'duplicate_photos.dart';
 import 'person_avatar.dart';
 import 'person_picker_sheet.dart';
 import 'person_profile_screen.dart';
@@ -166,6 +167,47 @@ class _PersonPageScreenState extends State<PersonPageScreen> {
     if (!mounted) return;
     if (hidden) _endSelecting();
     await _reload();
+  }
+
+  Future<void> _duplicateSelected() async {
+    final copies = await copyRecords(
+      _selectedRecords,
+      store: widget.assetRecordStore,
+      personStore: widget.personStore,
+    );
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) _endSelecting();
+    await _reload();
+    if (mounted) showSkippedCopies(context, copies.skipped);
+  }
+
+  /// The originals stay; only the copies go into the person's hidden folder.
+  Future<void> _hideDuplicateSelected() async {
+    final copies = await copyRecords(
+      _selectedRecords,
+      store: widget.assetRecordStore,
+      personStore: widget.personStore,
+    );
+    if (!mounted) return;
+    if (copies.created.isNotEmpty) {
+      final hidden = await hideIntoPrivateAlbum(
+        context,
+        assetRecordStore: widget.assetRecordStore,
+        records: copies.created,
+        codeFor: (digits) => personAlbumCode(_person.id, digits),
+        onSettled: () {
+          if (mounted) _reload();
+        },
+      );
+      if (!hidden) {
+        await widget.assetRecordStore.removeMany([
+          for (final c in copies.created) c.localId,
+        ]);
+      }
+      if (hidden && mounted) _endSelecting();
+      await _reload();
+    }
+    if (mounted) showSkippedCopies(context, copies.skipped);
   }
 
   /// To someone else: off this person, onto them, faces and all.
@@ -552,6 +594,8 @@ class _PersonPageScreenState extends State<PersonPageScreen> {
                   builder: (context, picked, _) => _PersonSelectionBar(
                     count: picked.length,
                     onHide: _hideSelected,
+                    onHideDuplicate: _hideDuplicateSelected,
+                    onDuplicate: _duplicateSelected,
                     onRemove: _removeSelected,
                     onFavorite: _favoriteSelected,
                     onToLibrary: _pickedInLibrary
@@ -743,6 +787,8 @@ class _PersonSelectionBar extends StatelessWidget {
   const _PersonSelectionBar({
     required this.count,
     required this.onHide,
+    required this.onHideDuplicate,
+    required this.onDuplicate,
     required this.onRemove,
     required this.onFavorite,
     required this.onToLibrary,
@@ -765,6 +811,8 @@ class _PersonSelectionBar extends StatelessWidget {
 
   final int count;
   final VoidCallback onHide;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onDuplicate;
   final VoidCallback onRemove;
   final VoidCallback onFavorite;
   final VoidCallback onToLibrary;
@@ -878,6 +926,16 @@ class _PersonSelectionBar extends StatelessWidget {
             l10n.personPageHideUnder,
             onHide,
             const ValueKey('personHideSelected'),
+          ),
+          item(
+            l10n.libraryHideDuplicate,
+            onHideDuplicate,
+            const ValueKey('personHideDuplicateSelected'),
+          ),
+          item(
+            l10n.detailEditDuplicateOption,
+            onDuplicate,
+            const ValueKey('personDuplicateSelected'),
           ),
           if (onProfilePhoto case final useAsProfile?)
             item(

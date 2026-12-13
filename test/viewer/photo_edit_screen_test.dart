@@ -133,9 +133,7 @@ void main() {
     expect(image.image, isA<ResizeImage>());
   });
 
-  testWidgets('one Save, tabs start on Crop, and Duplicate is on offer', (
-    tester,
-  ) async {
+  testWidgets('one Save and tabs start on Crop', (tester) async {
     PhotoEditResult? popped;
     await tester.pumpWidget(
       _wrap(
