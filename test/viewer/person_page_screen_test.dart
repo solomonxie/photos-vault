@@ -151,6 +151,8 @@ void main() {
     expect(find.text('3 Selected'), findsOneWidget);
     expect(find.byKey(const ValueKey('personMoreSelected')), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('personRemoveSelected')));
     await tester.pumpAndSettle();
     expect(await personStore.localIdsIn(person.id), isEmpty);
@@ -190,8 +192,6 @@ void main() {
     await tester.pumpAndSettle();
     await _hold(tester, find.byKey(const ValueKey('manual:a')));
     await tester.tap(find.byKey(const ValueKey('manual:b')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('personDeleteSelected')));
     await tester.pumpAndSettle();
@@ -330,7 +330,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('personMoreSelected')));
     await tester.pumpAndSettle();
     expect(find.text('Use as Profile Photo'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.tapAt(const Offset(8, 8));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manual:b')));
     await tester.pumpAndSettle();

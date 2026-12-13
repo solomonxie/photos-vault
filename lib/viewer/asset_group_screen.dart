@@ -18,6 +18,7 @@ import 'asset_grid_view.dart';
 import 'back_swipe_edge.dart';
 import 'delete_confirmation.dart';
 import 'detail_screen.dart';
+import 'selection_bar.dart';
 import 'duplicate_photos.dart';
 import 'photo_grid_layout.dart';
 import 'private_album_gate.dart';
@@ -128,22 +129,6 @@ class _AssetGroupScreenState extends State<AssetGroupScreen> {
         if (!ids.contains(r.localId)) r,
     ],
   );
-
-  Future<void> _favoriteSelected() async {
-    final picked = _selectedRecords;
-    final value = !picked.every((r) => r.isFavorite);
-    for (final r in picked) {
-      await setFavoriteEverywhere(widget.assetRecordStore, r, value);
-    }
-    if (!mounted) return;
-    setState(
-      () => _records = [
-        for (final r in _records)
-          _picked.value.contains(r.localId) ? r.withFavorite(value) : r,
-      ],
-    );
-    _endSelecting();
-  }
 
   /// Archive, or out of it in the Archive itself.
   Future<void> _archiveSelected() async {
@@ -404,16 +389,40 @@ class _AssetGroupScreenState extends State<AssetGroupScreen> {
                 bottom: 0,
                 child: ValueListenableBuilder(
                   valueListenable: _picked,
-                  builder: (context, picked, _) => _GroupSelectionBar(
-                    count: picked.length,
-                    archive: widget.archive,
-                    onFavorite: _favoriteSelected,
-                    onArchive: _archiveSelected,
-                    onHide: _hideSelected,
-                    onHideDuplicate: _hideDuplicateSelected,
-                    onDuplicate: _duplicateSelected,
-                    onDelete: _deleteSelected,
-                  ),
+                  builder: (context, picked, _) {
+                    final l10n = AppLocalizations.of(context)!;
+                    return SelectionBar(
+                      keyPrefix: 'group',
+                      count: picked.length,
+                      hint: l10n.selectionHint,
+                      onHide: _hideSelected,
+                      onDelete: _deleteSelected,
+                      menu: SelectionMenu(
+                        top: [
+                          SelectionItem(
+                            l10n.detailEditDuplicateOption,
+                            _duplicateSelected,
+                            key: const ValueKey('groupDuplicate'),
+                            icon: CupertinoIcons.doc_on_doc,
+                          ),
+                          SelectionItem(
+                            l10n.libraryHideDuplicate,
+                            _hideDuplicateSelected,
+                            key: const ValueKey('groupHideDuplicate'),
+                            icon: CupertinoIcons.plus_circle,
+                          ),
+                          SelectionItem(
+                            widget.archive
+                                ? l10n.archiveUndoAction
+                                : l10n.archiveAction,
+                            _archiveSelected,
+                            key: const ValueKey('groupArchiveSelected'),
+                            icon: CupertinoIcons.archivebox,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
           ],
@@ -475,136 +484,4 @@ class _AssetGroupScreenState extends State<AssetGroupScreen> {
       ],
     ),
   );
-}
-
-class _GroupSelectionBar extends StatelessWidget {
-  const _GroupSelectionBar({
-    required this.count,
-    required this.archive,
-    required this.onFavorite,
-    required this.onArchive,
-    required this.onHide,
-    required this.onHideDuplicate,
-    required this.onDuplicate,
-    required this.onDelete,
-  });
-
-  final int count;
-  final bool archive;
-  final VoidCallback onFavorite;
-  final VoidCallback onArchive;
-  final VoidCallback onHide;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onDuplicate;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    Widget action(IconData icon, String label, VoidCallback on, String key) =>
-        Expanded(
-          child: CupertinoButton(
-            key: ValueKey(key),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            onPressed: count == 0 ? null : on,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 22),
-                const SizedBox(height: 2),
-                Text(label, style: const TextStyle(fontSize: 12)),
-              ],
-            ),
-          ),
-        );
-    return Container(
-      decoration: BoxDecoration(
-        color: CupertinoColors.systemBackground.resolveFrom(context),
-        border: Border(
-          top: BorderSide(
-            color: CupertinoColors.separator.resolveFrom(context),
-          ),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                count == 0 ? l10n.selectionHint : l10n.selectionTitle(count),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              action(
-                CupertinoIcons.heart,
-                l10n.libraryFavorite,
-                onFavorite,
-                'groupFavoriteSelected',
-              ),
-              action(
-                CupertinoIcons.archivebox,
-                archive ? l10n.archiveUndoAction : l10n.archiveAction,
-                onArchive,
-                'groupArchiveSelected',
-              ),
-              action(
-                CupertinoIcons.eye_slash,
-                l10n.libraryHide,
-                onHide,
-                'groupHideSelected',
-              ),
-              action(
-                CupertinoIcons.delete,
-                l10n.selectionDelete,
-                onDelete,
-                'groupDeleteSelected',
-              ),
-              action(
-                CupertinoIcons.ellipsis_circle,
-                l10n.selectionMore,
-                () => _showMore(context, l10n),
-                'groupMoreSelected',
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showMore(BuildContext context, AppLocalizations l10n) {
-    Widget item(String label, VoidCallback on, String key) =>
-        CupertinoActionSheetAction(
-          key: ValueKey(key),
-          onPressed: () {
-            Navigator.of(context).pop();
-            on();
-          },
-          child: Text(label),
-        );
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (_) => CupertinoActionSheet(
-        title: Text(l10n.selectionTitle(count)),
-        actions: [
-          item(
-            l10n.libraryHideDuplicate,
-            onHideDuplicate,
-            'groupHideDuplicate',
-          ),
-          item(l10n.detailEditDuplicateOption, onDuplicate, 'groupDuplicate'),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-      ),
-    );
-  }
 }

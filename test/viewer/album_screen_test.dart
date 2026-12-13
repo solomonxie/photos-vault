@@ -144,6 +144,8 @@ void main() {
     await tester.pump();
     expect(find.text('2 Selected'), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('albumMoreSelected')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('albumRemoveSelected')));
     await tester.pumpAndSettle();
 
@@ -182,8 +184,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey(id)));
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('albumSelectionMore')));
-      await tester.pumpAndSettle();
+      if (action != 'albumDeleteSelected') {
+        await tester.tap(find.byKey(const ValueKey('albumMoreSelected')));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byKey(ValueKey(action)));
       await tester.pumpAndSettle();
     }

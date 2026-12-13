@@ -616,7 +616,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 Selected'), findsOneWidget);
-    for (final action in ['Album', 'Delete', 'More']) {
+    for (final action in ['Hide', 'Delete', 'More']) {
       expect(find.text(action), findsOneWidget);
     }
     expect(find.text('Set Place'), findsNothing);
@@ -624,10 +624,28 @@ void main() {
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
+    for (final action in [
+      'Duplicate',
+      'Hide Duplicate',
+      'Archive',
+      'Add To',
+      'Adjust Info',
+      'Resize…',
+    ]) {
+      expect(find.text(action), findsOneWidget);
+    }
+    await tester.tap(find.text('Add To'));
+    await tester.pumpAndSettle();
+    expect(find.text('Album'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_left));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adjust Info'));
+    await tester.pumpAndSettle();
     for (final action in ['Set Place', 'Adjust Date', 'Add Tag']) {
       expect(find.text(action), findsOneWidget);
     }
-    await tester.tap(find.text('Cancel'));
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Done'));
@@ -829,6 +847,8 @@ void main() {
     expect(find.text('2 Selected'), findsOneWidget);
 
     await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adjust Info'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set Place'));
     await tester.pumpAndSettle();
@@ -1315,13 +1335,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final albumsY = tester
+      final albumsX = tester
           .getCenter(find.byKey(const ValueKey('albumsEntry')))
-          .dy;
-      final peopleY = tester
+          .dx;
+      final peopleX = tester
           .getCenter(find.byKey(const ValueKey('peopleEntry')))
-          .dy;
-      expect(albumsY, lessThan(peopleY));
+          .dx;
+      expect(albumsX, lessThan(peopleX));
       await tester.tap(find.byKey(const ValueKey('albumsEntry')));
       await tester.pumpAndSettle();
       expect(find.text('Nature'), findsOneWidget);
@@ -1374,17 +1394,17 @@ void main() {
 
     // Albums, People and Footprints are sections in their own right now —
     // there's no "Collections" heading above them to look for.
-    final albumsY = tester
+    final albumsX = tester
         .getCenter(find.byKey(const ValueKey('albumsEntry')))
-        .dy;
-    final peopleY = tester
+        .dx;
+    final peopleX = tester
         .getCenter(find.byKey(const ValueKey('peopleEntry')))
-        .dy;
-    final footprintsY = tester
+        .dx;
+    final footprintsX = tester
         .getCenter(find.byKey(const ValueKey('footprintsPlaces')))
-        .dy;
-    expect(albumsY, lessThan(peopleY));
-    expect(peopleY, lessThan(footprintsY));
+        .dx;
+    expect(albumsX, lessThan(peopleX));
+    expect(peopleX, lessThan(footprintsX));
 
     await tester.tap(find.byKey(const ValueKey('peopleEntry')));
     await tester.pumpAndSettle();

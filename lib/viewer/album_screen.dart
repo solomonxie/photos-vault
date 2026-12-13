@@ -21,6 +21,7 @@ import 'album_notes.dart';
 import 'private_album_gate.dart';
 import 'search_picker_sheet.dart';
 import 'select_all.dart';
+import 'selection_bar.dart';
 import 'select_sweep.dart';
 import 'tap_to_top_bar.dart';
 import 'zoom_page_route.dart';
@@ -137,18 +138,6 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final ids = _picked.value;
     if (ids.isEmpty) return;
     await widget.albumStore.removeAssets(_album.id, ids);
-    if (!mounted) return;
-    _endSelecting();
-    await _reload();
-  }
-
-  Future<void> _favoriteSelected() async {
-    final records = _selectedRecords;
-    final value = !records.every((r) => r.isFavorite);
-    // One Photos change per photo: bounded by the selection.
-    for (final r in records) {
-      await setFavoriteEverywhere(widget.assetRecordStore, r, value);
-    }
     if (!mounted) return;
     _endSelecting();
     await _reload();
@@ -480,25 +469,51 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 bottom: 0,
                 child: ValueListenableBuilder(
                   valueListenable: _picked,
-                  builder: (context, picked, _) => _AlbumSelectionBar(
-                    count: picked.length,
-                    onRemove: _removeSelected,
-                    onHide: _hideSelected,
-                    onHideDuplicate: _hideDuplicateSelected,
-                    onDuplicate: _duplicateSelected,
-                    onFavorite: _favoriteSelected,
-                    allFavorite:
-                        picked.isNotEmpty &&
-                        _selectedRecords.every((r) => r.isFavorite),
-                    onArchive: _archiveSelected,
-                    onDelete: _deleteSelected,
-                    onCover: picked.length == 1
-                        ? () {
-                            _setCover(_selectedRecords.single);
-                            _endSelecting();
-                          }
-                        : null,
-                  ),
+                  builder: (context, picked, _) {
+                    final l10n = AppLocalizations.of(context)!;
+                    return SelectionBar(
+                      keyPrefix: 'album',
+                      count: picked.length,
+                      hint: l10n.selectionHint,
+                      onHide: _hideSelected,
+                      onDelete: _deleteSelected,
+                      menu: SelectionMenu(
+                        top: [
+                          SelectionItem(
+                            l10n.detailEditDuplicateOption,
+                            _duplicateSelected,
+                            key: const ValueKey('albumDuplicate'),
+                            icon: CupertinoIcons.doc_on_doc,
+                          ),
+                          SelectionItem(
+                            l10n.libraryHideDuplicate,
+                            _hideDuplicateSelected,
+                            key: const ValueKey('albumHideDuplicate'),
+                            icon: CupertinoIcons.plus_circle,
+                          ),
+                          SelectionItem(
+                            l10n.archiveAction,
+                            _archiveSelected,
+                            key: const ValueKey('albumArchiveSelected'),
+                            icon: CupertinoIcons.archivebox,
+                          ),
+                        ],
+                        page: [
+                          SelectionItem(
+                            l10n.libraryRemoveFromAlbum,
+                            _removeSelected,
+                            key: const ValueKey('albumRemoveSelected'),
+                            icon: CupertinoIcons.rectangle_stack_badge_minus,
+                          ),
+                          if (picked.length == 1)
+                            SelectionItem(l10n.albumUseAsCover, () {
+                              _setCover(_selectedRecords.single);
+                              _endSelecting();
+                            }, icon: CupertinoIcons.rectangle_on_rectangle),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
           ],
@@ -664,171 +679,4 @@ class _AlbumScreenState extends State<AlbumScreen> {
       ],
     ),
   );
-}
-
-/// The bar select mode puts at the bottom: what is picked, and what can
-/// be done to all of it at once.
-class _AlbumSelectionBar extends StatelessWidget {
-  const _AlbumSelectionBar({
-    required this.count,
-    required this.onRemove,
-    required this.onHide,
-    required this.onHideDuplicate,
-    required this.onDuplicate,
-    required this.onFavorite,
-    required this.allFavorite,
-    required this.onArchive,
-    required this.onDelete,
-    required this.onCover,
-  });
-
-  final int count;
-  final VoidCallback onRemove;
-  final VoidCallback onHide;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onDuplicate;
-  final VoidCallback onFavorite;
-  final bool allFavorite;
-  final VoidCallback onArchive;
-  final VoidCallback onDelete;
-
-  /// One photo picked: it can be the cover.
-  final VoidCallback? onCover;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    Widget action(
-      IconData icon,
-      String label,
-      VoidCallback? onPressed,
-      Key key,
-    ) => Expanded(
-      child: CupertinoButton(
-        key: key,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        onPressed: count == 0 ? null : onPressed,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 22),
-            const SizedBox(height: 2),
-            Text(label, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      ),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        color: CupertinoDynamicColor.resolve(
-          CupertinoColors.systemBackground,
-          context,
-        ),
-        border: Border(
-          top: BorderSide(
-            color: CupertinoDynamicColor.resolve(
-              CupertinoColors.separator,
-              context,
-            ),
-          ),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    count == 0
-                        ? l10n.selectionHint
-                        : l10n.selectionTitle(count),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Row(
-            children: [
-              action(
-                CupertinoIcons.rectangle_stack_badge_minus,
-                l10n.libraryRemoveFromAlbum,
-                onRemove,
-                const ValueKey('albumRemoveSelected'),
-              ),
-              action(
-                CupertinoIcons.eye_slash,
-                l10n.libraryHide,
-                onHide,
-                const ValueKey('albumHideSelected'),
-              ),
-              action(
-                CupertinoIcons.ellipsis_circle,
-                l10n.selectionMore,
-                () => _showMore(context, l10n),
-                const ValueKey('albumSelectionMore'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The rarer ones, as the library's More sheet keeps them.
-  void _showMore(BuildContext context, AppLocalizations l10n) {
-    void run(BuildContext sheet, VoidCallback action) {
-      Navigator.of(sheet).pop();
-      action();
-    }
-
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheet) => CupertinoActionSheet(
-        title: Text(l10n.selectionTitle(count)),
-        actions: [
-          if (onCover case final cover?)
-            CupertinoActionSheetAction(
-              onPressed: () => run(sheet, cover),
-              child: Text(l10n.albumUseAsCover),
-            ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('albumFavoriteSelected'),
-            onPressed: () => run(sheet, onFavorite),
-            child: Text(
-              allFavorite ? l10n.libraryUnfavorite : l10n.libraryFavorite,
-            ),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('albumArchiveSelected'),
-            onPressed: () => run(sheet, onArchive),
-            child: Text(l10n.archiveAction),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('albumHideDuplicateSelected'),
-            onPressed: () => run(sheet, onHideDuplicate),
-            child: Text(l10n.libraryHideDuplicate),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('albumDuplicateSelected'),
-            onPressed: () => run(sheet, onDuplicate),
-            child: Text(l10n.detailEditDuplicateOption),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('albumDeleteSelected'),
-            isDestructiveAction: true,
-            onPressed: () => run(sheet, onDelete),
-            child: Text(l10n.selectionDelete),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(sheet).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-      ),
-    );
-  }
 }

@@ -27,6 +27,7 @@ import 'private_album_gate.dart';
 import 'profile_summary.dart' show profileFacts;
 import 'private_album_screen.dart' show PrivateAlbumScreen;
 import 'select_all.dart';
+import 'selection_bar.dart';
 import 'select_sweep.dart';
 import 'zoom_page_route.dart';
 
@@ -321,18 +322,6 @@ class _PersonPageScreenState extends State<PersonPageScreen> {
     await _reload();
   }
 
-  Future<void> _favoriteSelected() async {
-    final records = _selectedRecords;
-    final value = !records.every((r) => r.isFavorite);
-    for (final r in records) {
-      if (r.isFavorite != value) {
-        await setFavoriteEverywhere(widget.assetRecordStore, r, value);
-      }
-    }
-    _endSelecting();
-    await _reload();
-  }
-
   Future<void> _reload() async {
     // Who they own and who they're in: two different things, one page.
     final tagged = await widget.personStore.localIdsIn(_person.id);
@@ -591,31 +580,76 @@ class _PersonPageScreenState extends State<PersonPageScreen> {
                 bottom: 0,
                 child: ValueListenableBuilder(
                   valueListenable: _picked,
-                  builder: (context, picked, _) => _PersonSelectionBar(
-                    count: picked.length,
-                    onHide: _hideSelected,
-                    onHideDuplicate: _hideDuplicateSelected,
-                    onDuplicate: _duplicateSelected,
-                    onRemove: _removeSelected,
-                    onFavorite: _favoriteSelected,
-                    onToLibrary: _pickedInLibrary
-                        ? _toTheirLibrarySelected
-                        : _toLibrarySelected,
-                    onlyHere: _pickedInLibrary,
-                    name: _person.name,
-                    onMove: _moveSelected,
-                    onDelete: _deleteSelected,
-                    onProfilePhoto: picked.length == 1
-                        ? () async {
-                            await _setProfilePhoto(
-                              _records.firstWhere(
-                                (r) => r.localId == picked.single,
+                  builder: (context, picked, _) {
+                    final l10n = AppLocalizations.of(context)!;
+                    return SelectionBar(
+                      keyPrefix: 'person',
+                      count: picked.length,
+                      hint: l10n.personPageSelectHint,
+                      onHide: _hideSelected,
+                      onDelete: _deleteSelected,
+                      menu: SelectionMenu(
+                        top: [
+                          SelectionItem(
+                            l10n.detailEditDuplicateOption,
+                            _duplicateSelected,
+                            key: const ValueKey('personDuplicate'),
+                            icon: CupertinoIcons.doc_on_doc,
+                          ),
+                          SelectionItem(
+                            l10n.libraryHideDuplicate,
+                            _hideDuplicateSelected,
+                            key: const ValueKey('personHideDuplicate'),
+                            icon: CupertinoIcons.plus_circle,
+                          ),
+                        ],
+                        page: [
+                          SelectionItem(
+                            l10n.personPageRemoveFromPerson,
+                            _removeSelected,
+                            key: const ValueKey('personRemoveSelected'),
+                            icon: CupertinoIcons.person_badge_minus,
+                          ),
+                          if (picked.length == 1)
+                            SelectionItem(
+                              l10n.personPageUseAsProfilePhoto,
+                              () async {
+                                await _setProfilePhoto(
+                                  _records.firstWhere(
+                                    (r) => r.localId == picked.single,
+                                  ),
+                                );
+                                _endSelecting();
+                              },
+                              key: const ValueKey('personProfilePhotoSelected'),
+                              icon: CupertinoIcons.person_crop_circle,
+                            ),
+                          if (_pickedInLibrary)
+                            SelectionItem(
+                              l10n.personMoveToTheirLibrary(_person.name),
+                              _toTheirLibrarySelected,
+                              key: const ValueKey(
+                                'personToTheirLibrarySelected',
                               ),
-                            );
-                            _endSelecting();
-                          }
-                        : null,
-                  ),
+                              icon: CupertinoIcons.house,
+                            )
+                          else
+                            SelectionItem(
+                              l10n.personToLibrary,
+                              _toLibrarySelected,
+                              key: const ValueKey('personToLibrarySelected'),
+                              icon: CupertinoIcons.house,
+                            ),
+                          SelectionItem(
+                            l10n.personMoveTo,
+                            _moveSelected,
+                            key: const ValueKey('personMoveSelected'),
+                            icon: CupertinoIcons.arrow_right_arrow_left,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
           ],
@@ -779,195 +813,6 @@ class _PersonPageScreenState extends State<PersonPageScreen> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class _PersonSelectionBar extends StatelessWidget {
-  const _PersonSelectionBar({
-    required this.count,
-    required this.onHide,
-    required this.onHideDuplicate,
-    required this.onDuplicate,
-    required this.onRemove,
-    required this.onFavorite,
-    required this.onToLibrary,
-    required this.onMove,
-    required this.onDelete,
-    required this.name,
-    this.onlyHere = false,
-    this.onProfilePhoto,
-  });
-
-  /// One photo picked: make it their picture.
-  final VoidCallback? onProfilePhoto;
-
-  final String name;
-
-  /// [onToLibrary] takes them off the library instead.
-  final bool onlyHere;
-
-  final VoidCallback onDelete;
-
-  final int count;
-  final VoidCallback onHide;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onDuplicate;
-  final VoidCallback onRemove;
-  final VoidCallback onFavorite;
-  final VoidCallback onToLibrary;
-  final VoidCallback onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    Widget action(
-      IconData icon,
-      String label,
-      VoidCallback onPressed,
-      Key key,
-    ) => Expanded(
-      child: CupertinoButton(
-        key: key,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        onPressed: count == 0 ? null : onPressed,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 22),
-            const SizedBox(height: 2),
-            Text(label, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      ),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        color: CupertinoDynamicColor.resolve(
-          CupertinoColors.systemBackground,
-          context,
-        ),
-        border: Border(
-          top: BorderSide(
-            color: CupertinoDynamicColor.resolve(
-              CupertinoColors.separator,
-              context,
-            ),
-          ),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    count == 0
-                        ? l10n.personPageSelectHint
-                        : l10n.selectionTitle(count),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Row(
-            children: [
-              action(
-                CupertinoIcons.heart,
-                l10n.libraryFavorite,
-                onFavorite,
-                const ValueKey('personFavoriteSelected'),
-              ),
-              action(
-                CupertinoIcons.person_badge_minus,
-                l10n.personPageRemoveFromPerson,
-                onRemove,
-                const ValueKey('personRemoveSelected'),
-              ),
-              action(
-                CupertinoIcons.ellipsis_circle,
-                l10n.selectionMore,
-                () => _showMore(context, l10n),
-                const ValueKey('personMoreSelected'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The rarer moves, in one sheet: the bar keeps three thumb-sized targets.
-  void _showMore(BuildContext context, AppLocalizations l10n) {
-    Widget item(
-      String label,
-      VoidCallback onPressed,
-      Key key, {
-      bool destructive = false,
-    }) => CupertinoActionSheetAction(
-      key: key,
-      isDestructiveAction: destructive,
-      onPressed: () {
-        Navigator.of(context).pop();
-        onPressed();
-      },
-      child: Text(label),
-    );
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: Text(l10n.selectionTitle(count)),
-        actions: [
-          item(
-            l10n.personPageHideUnder,
-            onHide,
-            const ValueKey('personHideSelected'),
-          ),
-          item(
-            l10n.libraryHideDuplicate,
-            onHideDuplicate,
-            const ValueKey('personHideDuplicateSelected'),
-          ),
-          item(
-            l10n.detailEditDuplicateOption,
-            onDuplicate,
-            const ValueKey('personDuplicateSelected'),
-          ),
-          if (onProfilePhoto case final useAsProfile?)
-            item(
-              l10n.personPageUseAsProfilePhoto,
-              useAsProfile,
-              const ValueKey('personProfilePhotoSelected'),
-            ),
-          if (onlyHere)
-            item(
-              l10n.personMoveToTheirLibrary(name),
-              onToLibrary,
-              const ValueKey('personToTheirLibrarySelected'),
-            )
-          else
-            item(
-              l10n.personToLibrary,
-              onToLibrary,
-              const ValueKey('personToLibrarySelected'),
-            ),
-          item(l10n.personMoveTo, onMove, const ValueKey('personMoveSelected')),
-          item(
-            l10n.selectionDelete,
-            onDelete,
-            const ValueKey('personDeleteSelected'),
-            destructive: true,
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-      ),
     );
   }
 }

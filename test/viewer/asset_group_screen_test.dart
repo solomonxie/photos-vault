@@ -41,6 +41,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('selectAllButton')));
     await tester.pumpAndSettle();
     expect(find.text('2 Selected'), findsOne);
+    await tester.tap(find.byKey(const ValueKey('groupMoreSelected')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('groupArchiveSelected')));
     await tester.pumpAndSettle();
 

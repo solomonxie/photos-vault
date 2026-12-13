@@ -26,6 +26,7 @@ import '../photos/writings_store.dart';
 import '../photos/place_search.dart';
 import '../photos/derived_asset.dart';
 import 'duplicate_photos.dart';
+import 'selection_bar.dart';
 import '../photos/flag_scan.dart';
 import '../photos/asset_removal.dart';
 import '../photos/library_metadata.dart';
@@ -3632,20 +3633,89 @@ class LibraryScreenState extends State<LibraryScreen>
                     bottom: 0,
                     child: ValueListenableBuilder(
                       valueListenable: _picked,
-                      builder: (context, picked, _) => _SelectionBar(
-                        count: picked.length,
-                        onAddTag: _batchAddTag,
-                        onAddToAlbum: _batchAddToAlbum,
-                        onSetPlace: _batchSetPlace,
-                        onAdjustDateTime: _batchAdjustDateTime,
-                        onDelete: _batchDelete,
-                        onHide: _batchHide,
-                        onHideDuplicate: _batchHideDuplicate,
-                        onDuplicate: _batchDuplicate,
-                        onArchive: _batchArchive,
-                        onResize: _batchResize,
-                        onMoveToPerson: _batchMoveToPerson,
-                      ),
+                      builder: (context, picked, _) {
+                        final l10n = AppLocalizations.of(context)!;
+                        return SelectionBar(
+                          keyPrefix: 'library',
+                          count: picked.length,
+                          hint: l10n.selectionHint,
+                          onHide: _batchHide,
+                          onDelete: _batchDelete,
+                          menu: SelectionMenu(
+                            top: [
+                              SelectionItem(
+                                l10n.detailEditDuplicateOption,
+                                _batchDuplicate,
+                                key: const ValueKey('selectionDuplicate'),
+                                icon: CupertinoIcons.doc_on_doc,
+                              ),
+                              SelectionItem(
+                                l10n.libraryHideDuplicate,
+                                _batchHideDuplicate,
+                                key: const ValueKey('selectionHideDuplicate'),
+                                icon: CupertinoIcons.plus_circle,
+                              ),
+                              SelectionItem(
+                                l10n.archiveAction,
+                                _batchArchive,
+                                icon: CupertinoIcons.archivebox,
+                              ),
+                            ],
+                            submenus: [
+                              SelectionSubmenu(
+                                l10n.selectionAddTo,
+                                CupertinoIcons.rectangle_stack_badge_plus,
+                                [
+                                  SelectionItem(
+                                    l10n.selectionAddToAlbum,
+                                    _batchAddToAlbum,
+                                    icon: CupertinoIcons.rectangle_stack,
+                                  ),
+                                  SelectionItem(
+                                    l10n.selectionMoveToPerson,
+                                    _batchMoveToPerson,
+                                    key: const ValueKey(
+                                      'selectionMoveToPerson',
+                                    ),
+                                    icon: CupertinoIcons.person_crop_circle,
+                                  ),
+                                ],
+                                key: const ValueKey('selectionAddTo'),
+                              ),
+                              SelectionSubmenu(
+                                l10n.selectionAdjustInfo,
+                                CupertinoIcons.info_circle,
+                                [
+                                  SelectionItem(
+                                    l10n.selectionSetPlace,
+                                    _batchSetPlace,
+                                    icon: CupertinoIcons.location,
+                                  ),
+                                  SelectionItem(
+                                    l10n.selectionAdjustDateTime,
+                                    _batchAdjustDateTime,
+                                    icon: CupertinoIcons.clock,
+                                  ),
+                                  SelectionItem(
+                                    l10n.selectionAddTag,
+                                    _batchAddTag,
+                                    icon: CupertinoIcons.tag,
+                                  ),
+                                ],
+                                key: const ValueKey('selectionAdjustInfo'),
+                              ),
+                            ],
+                            rest: [
+                              SelectionItem(
+                                l10n.resizeOption,
+                                _batchResize,
+                                icon: CupertinoIcons
+                                    .arrow_down_right_arrow_up_left,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
               ],
@@ -3724,107 +3794,182 @@ class LibraryScreenState extends State<LibraryScreen>
     ),
   ];
 
-  Widget _entries(List<Widget> rows) => CupertinoListSection.insetGrouped(
-    margin: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-    backgroundColor: const Color(0xFF1C1C1E),
-    decoration: const BoxDecoration(
-      color: Color(0xFF2C2C2E),
-      borderRadius: BorderRadius.all(Radius.circular(10)),
+  Widget _shortcut({
+    required Key key,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required int? count,
+    required VoidCallback onTap,
+  }) => Expanded(
+    child: CupertinoButton(
+      key: key,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      onPressed: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: Icon(icon, size: 26, color: CupertinoColors.white),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: CupertinoColors.white),
+          ),
+          Text(
+            count == null ? '\u00a0' : '$count',
+            style: const TextStyle(
+              fontSize: 11,
+              color: CupertinoColors.systemGrey,
+            ),
+          ),
+        ],
+      ),
     ),
-    children: rows,
   );
+
+  Widget _textLink(String label, VoidCallback onTap, {Key? key}) =>
+      CupertinoButton(
+        key: key,
+        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        onPressed: onTap,
+        child: Text(label, style: const TextStyle(fontSize: 14)),
+      );
+
+  String _backupWord(AppLocalizations l10n, BackupStatus status) =>
+      switch (status.state) {
+        BackupState.backedUp => l10n.backupStatusDone,
+        BackupState.uploading => l10n.libraryStatsBackingUp,
+        BackupState.paused => l10n.backupStatusPaused,
+        BackupState.none => l10n.backupStatusNone,
+      };
+
+  List<Widget> _bottomSlivers(AppLocalizations l10n) => [
+    if (_all.isNotEmpty)
+      SliverToBoxAdapter(
+        child: ValueListenableBuilder(
+          valueListenable: _footprints,
+          builder: (context, counts, _) => Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.fromLTRB(14, 28, 14, 0),
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2C2C2E),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  children: [
+                    _shortcut(
+                      key: const ValueKey('albumsEntry'),
+                      icon: CupertinoIcons.rectangle_stack_fill,
+                      color: CupertinoColors.systemBlue,
+                      title: l10n.collectionsAlbums,
+                      count: _albums.length + 4,
+                      onTap: _openAlbumsPage,
+                    ),
+                    _shortcut(
+                      key: const ValueKey('peopleEntry'),
+                      icon: CupertinoIcons.person_2_fill,
+                      color: CupertinoColors.systemGreen,
+                      title: l10n.collectionsPeopleRow,
+                      count: _people.length,
+                      onTap: _openPeopleScreen,
+                    ),
+                    _shortcut(
+                      key: const ValueKey('footprintsPlaces'),
+                      icon: CupertinoIcons.map_pin_ellipse,
+                      color: CupertinoColors.systemTeal,
+                      title: l10n.footprintsPlaces,
+                      count: counts?.places,
+                      onTap: _openPlaces,
+                    ),
+                    _shortcut(
+                      key: const ValueKey('footprintsPlans'),
+                      icon: CupertinoIcons.arrow_branch,
+                      color: CupertinoColors.systemIndigo,
+                      title: l10n.footprintsPlans,
+                      count: counts?.plans,
+                      onTap: _openTravelPlans,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    if (_all.isNotEmpty)
+      SliverToBoxAdapter(
+        child: ValueListenableBuilder(
+          valueListenable: _backupStatus,
+          builder: (context, status, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+            child: Text(
+              [
+                l10n.libraryStatsCounts(_photoCount, _videos.length),
+                [
+                  _backupWord(l10n, status),
+                  if (_deletedCount > 0)
+                    l10n.libraryStatsDeleted(_deletedCount),
+                ].join(' · '),
+              ].join('\n'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.6,
+                color: CupertinoColors.systemGrey,
+              ),
+            ),
+          ),
+        ),
+      ),
+    if (_pastDay case final past?)
+      SliverToBoxAdapter(
+        child: Center(
+          child: _textLink(
+            l10n.footprintsOnThisDay(past.place, '${past.day.year}'),
+            () => _openPastDay(past),
+            key: const ValueKey('footprintsOnThisDay'),
+          ),
+        ),
+      ),
+    SliverToBoxAdapter(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        children: [
+          _textLink(l10n.collectionsHiddenRow, _openPrivateAlbums),
+          _textLink(
+            l10n.collectionsRecentlyDeletedRow,
+            () => _push(
+              RecentlyDeletedScreen(assetRecordStore: assetRecordStore),
+            ),
+          ),
+          _textLink(
+            l10n.settingsHomeTitle,
+            _openSettings,
+            key: const ValueKey('settingsFooter'),
+          ),
+        ],
+      ),
+    ),
+  ];
+
+  int get _photoCount =>
+      _active.length > _videos.length ? _active.length - _videos.length : 0;
 
   List<Widget> _trailingSlivers(
     AppLocalizations l10n,
     Set<String>? selection,
   ) => [
-    SliverToBoxAdapter(
-      child: ValueListenableBuilder(
-        valueListenable: _footprints,
-        builder: (context, counts, _) => _entries([
-          if (_all.isNotEmpty) ...[
-            KeyedSubtree(
-              key: const ValueKey('albumsEntry'),
-              child: _row(
-                icon: CupertinoIcons.rectangle_stack_fill,
-                color: CupertinoColors.systemBlue,
-                title: l10n.collectionsAlbums,
-                onTap: _openAlbumsPage,
-              ),
-            ),
-            KeyedSubtree(
-              key: const ValueKey('peopleEntry'),
-              child: _row(
-                icon: CupertinoIcons.person_2_fill,
-                color: CupertinoColors.systemGreen,
-                title: l10n.collectionsPeopleRow,
-                count: _people.length,
-                onTap: _openPeopleScreen,
-              ),
-            ),
-            KeyedSubtree(
-              key: const ValueKey('footprintsPlaces'),
-              child: _row(
-                icon: CupertinoIcons.map_pin_ellipse,
-                color: CupertinoColors.systemTeal,
-                title: l10n.footprintsPlaces,
-                count: counts?.places,
-                onTap: _openPlaces,
-              ),
-            ),
-            KeyedSubtree(
-              key: const ValueKey('footprintsPlans'),
-              child: _row(
-                icon: CupertinoIcons.arrow_branch,
-                color: CupertinoColors.systemIndigo,
-                title: l10n.footprintsPlans,
-                count: counts?.plans,
-                onTap: _openTravelPlans,
-              ),
-            ),
-            if (_pastDay case final past?)
-              KeyedSubtree(
-                key: const ValueKey('footprintsOnThisDay'),
-                child: _row(
-                  icon: CupertinoIcons.clock,
-                  color: CupertinoColors.systemPink,
-                  title: l10n.footprintsOnThisDay(
-                    past.place,
-                    '${past.day.year}',
-                  ),
-                  onTap: () => _openPastDay(past),
-                ),
-              ),
-          ],
-          _row(
-            icon: CupertinoIcons.eye_slash_fill,
-            color: CupertinoColors.systemGrey,
-            title: l10n.collectionsHiddenRow,
-            // No count: a number answers "is there a hidden album, and how
-            // big" before the passcode is typed. See DESIGN.md.
-            onTap: _openPrivateAlbums,
-          ),
-          _row(
-            icon: CupertinoIcons.trash_fill,
-            color: CupertinoColors.systemRed,
-            title: l10n.collectionsRecentlyDeletedRow,
-            count: _deletedCount,
-            onTap: () => _push(
-              RecentlyDeletedScreen(assetRecordStore: assetRecordStore),
-            ),
-          ),
-          KeyedSubtree(
-            key: const ValueKey('settingsFooter'),
-            child: _row(
-              icon: CupertinoIcons.settings_solid,
-              color: CupertinoColors.systemGrey,
-              title: l10n.settingsHomeTitle,
-              onTap: _openSettings,
-            ),
-          ),
-        ]),
-      ),
-    ),
+    ..._bottomSlivers(l10n),
     SliverToBoxAdapter(child: SizedBox(height: selection == null ? 24 : 140)),
   ];
 
@@ -3887,22 +4032,6 @@ class LibraryScreenState extends State<LibraryScreen>
       );
     }
   }
-
-  CupertinoListTile _row({
-    required IconData icon,
-    required Color color,
-    required String title,
-    int? count,
-    bool busy = false,
-    VoidCallback? onTap,
-  }) => settingsRow(
-    icon: icon,
-    color: color,
-    title: title,
-    count: count,
-    busy: busy,
-    onTap: onTap,
-  );
 }
 
 class _AlbumCard extends StatelessWidget {
@@ -4037,238 +4166,6 @@ class _AlbumCard extends StatelessWidget {
               color: CupertinoColors.systemGrey,
               fontSize: 13,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({
-    required this.count,
-    required this.onAddTag,
-    required this.onAddToAlbum,
-    required this.onSetPlace,
-    required this.onAdjustDateTime,
-    required this.onHide,
-    required this.onHideDuplicate,
-    required this.onDuplicate,
-    required this.onArchive,
-    required this.onResize,
-    required this.onDelete,
-    required this.onMoveToPerson,
-  });
-
-  final VoidCallback onMoveToPerson;
-  final int count;
-  final VoidCallback onAddTag;
-  final VoidCallback onAddToAlbum;
-  final VoidCallback onSetPlace;
-  final VoidCallback onAdjustDateTime;
-  final VoidCallback onHide;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onDuplicate;
-  final VoidCallback onArchive;
-  final VoidCallback onResize;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Container(
-      decoration: BoxDecoration(
-        color: CupertinoDynamicColor.resolve(
-          CupertinoColors.systemBackground,
-          context,
-        ),
-        border: Border(
-          top: BorderSide(
-            color: CupertinoDynamicColor.resolve(
-              CupertinoColors.separator,
-              context,
-            ),
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // The hint is a sentence: it wraps rather than pushing
-                  // Select All and Done off a phone-width bar.
-                  Expanded(
-                    child: Text(
-                      count == 0
-                          ? l10n.selectionHint
-                          : l10n.selectionTitle(count),
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
-              // Three, not six: room for a thumb-sized target each. Delete
-              // is confirmed before anything goes, and is in Recently
-              // Deleted for 30 days.
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _SelectionAction(
-                      icon: CupertinoIcons.rectangle_stack_badge_plus,
-                      label: l10n.selectionAddToAlbum,
-                      onPressed: count == 0 ? null : onAddToAlbum,
-                    ),
-                  ),
-                  Expanded(
-                    child: _SelectionAction(
-                      icon: CupertinoIcons.trash,
-                      label: l10n.selectionDelete,
-                      onPressed: count == 0 ? null : onDelete,
-                    ),
-                  ),
-                  Expanded(
-                    child: _SelectionAction(
-                      icon: CupertinoIcons.ellipsis_circle,
-                      label: l10n.selectionMore,
-                      onPressed: count == 0
-                          ? null
-                          : () => _showMore(context, l10n),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// The rest of the batch edits — the ones that set a field on everything
-  /// selected. A sheet rather than four more buttons: they're rarer, they
-  /// read as a list, and each one opens a picker of its own anyway.
-  void _showMore(BuildContext context, AppLocalizations l10n) {
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: Text(l10n.selectionTitle(count)),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onArchive();
-            },
-            child: Text(l10n.archiveAction),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('selectionMoveToPerson'),
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onMoveToPerson();
-            },
-            child: Text(l10n.selectionMoveToPerson),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onSetPlace();
-            },
-            child: Text(l10n.selectionSetPlace),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onAdjustDateTime();
-            },
-            child: Text(l10n.selectionAdjustDateTime),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onResize();
-            },
-            child: Text(l10n.resizeOption),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onHide();
-            },
-            child: Text(l10n.libraryHide),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('selectionDuplicate'),
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onDuplicate();
-            },
-            child: Text(l10n.detailEditDuplicateOption),
-          ),
-          CupertinoActionSheetAction(
-            key: const ValueKey('selectionHideDuplicate'),
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onHideDuplicate();
-            },
-            child: Text(l10n.libraryHideDuplicate),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              onAddTag();
-            },
-            child: Text(l10n.selectionAddTag),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-      ),
-    );
-  }
-}
-
-class _SelectionAction extends StatelessWidget {
-  const _SelectionAction({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return CupertinoButton(
-      // A thumb-sized target with a face, not a glyph with a caption: at
-      // 44 points tall with a filled back it reads as a button from across
-      // the room, which is what a bar you press in a hurry needs.
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      minimumSize: const Size(0, 56),
-      borderRadius: BorderRadius.circular(12),
-      onPressed: onPressed,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 26),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12),
           ),
         ],
       ),
