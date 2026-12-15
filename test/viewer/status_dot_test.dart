@@ -88,4 +88,25 @@ void main() {
     expect(BackupLine.of(record), BackupLine.uploading);
     expect(BackupLine.safeShare(record), 0.75);
   });
+
+  testWidgets('a cloud-only tile being fetched moves; a failed one is marked', (
+    tester,
+  ) async {
+    final record = _record(localDeleted: true, status: UploadStatus.uploaded);
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: SizedBox(height: 3, child: BackupUnderline(record: record)),
+      ),
+    );
+    final before = tester.widgetList(find.byType(RepaintBoundary)).length;
+
+    downloadMarks.value = const DownloadMarks(active: 'manual:a');
+    await tester.pump();
+    expect(tester.widgetList(find.byType(RepaintBoundary)).length, before + 1);
+
+    downloadMarks.value = const DownloadMarks(failed: {'manual:a'});
+    await tester.pump();
+    expect(tester.widgetList(find.byType(RepaintBoundary)).length, before);
+    downloadMarks.value = const DownloadMarks();
+  });
 }

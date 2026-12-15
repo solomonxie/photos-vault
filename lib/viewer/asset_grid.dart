@@ -822,7 +822,10 @@ enum BackupLine {
   pending,
 
   /// The last try failed. Dashed red: it won't fix itself by waiting.
-  failed;
+  failed,
+
+  /// Coming down from the bucket, not going up: blue, with a glint.
+  downloading;
 
   static BackupLine of(AssetRecord record) {
     if (record.isFullyBackedUp) return safe;
@@ -873,14 +876,36 @@ class BackupUnderline extends StatelessWidget {
   static const green = Color(0xFF30D158);
   static const yellow = Color(0xFFFFC53D);
   static const red = Color(0xFFFF453A);
+  static const blue = Color(0xFF0A84FF);
 
   @override
   Widget build(BuildContext context) {
-    final line = BackupLine.of(record);
-    if (line == BackupLine.uploading &&
-        !MediaQuery.disableAnimationsOf(context)) {
+    // Only a cloud-only tile can be coming down, so only those listen.
+    if (!record.localDeleted) return _line(context, BackupLine.of(record));
+    return ValueListenableBuilder<DownloadMarks>(
+      valueListenable: downloadMarks,
+      builder: (context, marks, _) => _line(
+        context,
+        marks.active == record.localId
+            ? BackupLine.downloading
+            : marks.failed.contains(record.localId)
+            ? BackupLine.failed
+            : BackupLine.of(record),
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context, BackupLine line) {
+    final moving =
+        line == BackupLine.uploading || line == BackupLine.downloading;
+    if (moving && !MediaQuery.disableAnimationsOf(context)) {
       return RepaintBoundary(
-        child: _UploadingUnderline(safeShare: BackupLine.safeShare(record)),
+        child: _MovingUnderline(
+          line: line,
+          safeShare: line == BackupLine.uploading
+              ? BackupLine.safeShare(record)
+              : 0,
+        ),
       );
     }
     return CustomPaint(
@@ -894,16 +919,28 @@ class BackupUnderline extends StatelessWidget {
   }
 }
 
-class _UploadingUnderline extends StatefulWidget {
-  const _UploadingUnderline({required this.safeShare});
+/// Which cloud-only tile the Hidden album is bringing down now, and which
+/// it could not. One photo at a time, so one tile listens to a change.
+class DownloadMarks {
+  const DownloadMarks({this.active, this.failed = const {}});
 
+  final String? active;
+  final Set<String> failed;
+}
+
+final downloadMarks = ValueNotifier<DownloadMarks>(const DownloadMarks());
+
+class _MovingUnderline extends StatefulWidget {
+  const _MovingUnderline({required this.line, required this.safeShare});
+
+  final BackupLine line;
   final double safeShare;
 
   @override
-  State<_UploadingUnderline> createState() => _UploadingUnderlineState();
+  State<_MovingUnderline> createState() => _MovingUnderlineState();
 }
 
-class _UploadingUnderlineState extends State<_UploadingUnderline>
+class _MovingUnderlineState extends State<_MovingUnderline>
     with SingleTickerProviderStateMixin {
   late final _glint = AnimationController(
     vsync: this,
@@ -919,7 +956,7 @@ class _UploadingUnderlineState extends State<_UploadingUnderline>
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: _UnderlinePainter(
-      line: BackupLine.uploading,
+      line: widget.line,
       safeShare: widget.safeShare,
       glint: _glint,
     ),
@@ -973,6 +1010,22 @@ class _UnderlinePainter extends CustomPainter {
             Offset(math.max(start, split), y),
             Offset(math.min(start + glintWidth, size.width), y),
             paint..color = const Color(0xFFFFFFFF).withValues(alpha: 0.85),
+          );
+        }
+      case BackupLine.downloading:
+        canvas.drawLine(
+          Offset(0, y),
+          Offset(size.width, y),
+          paint..color = BackupUnderline.blue.withValues(alpha: 0.45),
+        );
+        final t = glint?.value;
+        if (t != null) {
+          const glintWidth = 22.0;
+          final start = (size.width + glintWidth) * t - glintWidth;
+          canvas.drawLine(
+            Offset(math.max(start, 0), y),
+            Offset(math.min(start + glintWidth, size.width), y),
+            paint..color = BackupUnderline.blue,
           );
         }
       case BackupLine.pending:

@@ -1,0 +1,56 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:0;background:#1c1c1e;color:#eee;font:14px -apple-system,Helvetica;padding:24px;width:1180px}
+h1{font-size:20px;margin:0 0 4px}p.s{color:#999;margin:0 0 18px}
+.opt{display:inline-block;vertical-align:top;width:370px;margin:0 12px 22px 0;background:#2c2c2e;border-radius:14px;padding:14px}
+.opt h2{font-size:15px;margin:0 0 2px}.opt p{color:#aaa;font-size:12px;margin:0 0 10px;min-height:48px}
+.row{display:flex;gap:6px}.c{width:82px}.c small{display:block;text-align:center;color:#888;font-size:10px;margin-top:3px}
+.t{position:relative;width:82px;height:82px;border-radius:4px;overflow:hidden;background:linear-gradient(135deg,var(--a),var(--b))}
+.dim{position:absolute;inset:0;background:rgba(142,142,147,.45)}
+.line{height:3px;margin-top:2px;border-radius:2px}
+.blue{background:#0a84ff}.blue.f{background:linear-gradient(90deg,#0a84ff 45%,#0a84ff55 45%)}
+.fail{background:repeating-linear-gradient(90deg,#ff453a 0 5px,transparent 5px 8px)}
+.badge{position:absolute;right:4px;bottom:4px;font-size:13px;text-shadow:0 0 3px #000a}
+.ring{position:absolute;right:4px;bottom:4px;width:14px;height:14px;border-radius:50%;border:2px solid #fff4;border-top-color:#fff;background:#0006}
+.reveal{position:absolute;left:0;right:0;top:0;background:rgba(142,142,147,.45)}
+</style>
+<h1>Downloading state on tiles</h1><p class=s>Today: cloud-only tile = grey dim + cloud; uploading = yellow/green line under the tile. Hidden album fetches ONE photo at a time, so only a few tiles can animate; the rest stay "waiting".</p>
+
+<div class=opt><h2>A · Blue line (mirror of upload)</h2><p>Same line under the tile as backup, but blue = coming down. Waiting stays plain grey dim; the active one gets a moving blue line.</p>
+<div class=row>
+<div class=c><div class=t style="--a:#5b8;--b:#274"><div class=dim></div><span class=badge>☁️</span></div><div class=line></div><small>waiting</small></div>
+<div class=c><div class=t style="--a:#c85;--b:#732"><div class=dim></div><span class=badge>☁️</span></div><div class="line blue f"></div><small>downloading</small></div>
+<div class=c><div class=t style="--a:#58c;--b:#235"></div><div class="line" style="background:#30d158"></div><small>done</small></div>
+<div class=c><div class=t style="--a:#a5c;--b:#425"><div class=dim></div></div><div class="line fail"></div><small>failed</small></div>
+</div></div>
+
+<div class=opt><h2>B · Dim lifts away</h2><p>No extra line. The grey dim peels off the active tile, so it visibly "develops" into the photo. Waiting = full dim, done = clear.</p>
+<div class=row>
+<div class=c><div class=t style="--a:#5b8;--b:#274"><div class=dim></div></div><small>waiting</small></div>
+<div class=c><div class=t style="--a:#c85;--b:#732"><div class=reveal style="height:55%"></div></div><small>downloading</small></div>
+<div class=c><div class=t style="--a:#58c;--b:#235"></div><small>done</small></div>
+<div class=c><div class=t style="--a:#a5c;--b:#425"><div class=dim></div><span class=badge style="color:#ff453a;right:auto;left:4px;top:4px;bottom:auto">!</span></div><small>failed</small></div>
+</div></div>
+
+<div class=opt><h2>C · Corner ring</h2><p>The corner cloud becomes a small spinner ring on the active tile only; waiting tiles keep the plain cloud. Nothing under the tile.</p>
+<div class=row>
+<div class=c><div class=t style="--a:#5b8;--b:#274"><div class=dim></div><span class=badge>☁️</span></div><small>waiting</small></div>
+<div class=c><div class=t style="--a:#c85;--b:#732"><div class=dim></div><span class=ring></span></div><small>downloading</small></div>
+<div class=c><div class=t style="--a:#58c;--b:#235"></div><small>done</small></div>
+<div class=c><div class=t style="--a:#a5c;--b:#425"><div class=dim></div><span class=badge>⚠️</span></div><small>failed</small></div>
+</div></div>
+
+<div class=opt><h2>D · Reveal + blue line (A+B)</h2><p>Dim lifts as it downloads AND a blue line fills. Strongest signal, but two effects on one tile.</p>
+<div class=row>
+<div class=c><div class=t style="--a:#5b8;--b:#274"><div class=dim></div><span class=badge>☁️</span></div><div class=line></div><small>waiting</small></div>
+<div class=c><div class=t style="--a:#c85;--b:#732"><div class=reveal style="height:55%"></div></div><div class="line blue f"></div><small>downloading</small></div>
+<div class=c><div class=t style="--a:#58c;--b:#235"></div><div class="line" style="background:#30d158"></div><small>done</small></div>
+<div class=c><div class=t style="--a:#a5c;--b:#425"><div class=dim></div></div><div class="line fail"></div><small>failed</small></div>
+</div></div>
+
+<div class=opt><h2>E · Album header only</h2><p>Tiles unchanged. A slim bar under the title: "Downloading 12 of 40 · 2 failed", with a blue progress line. Tiles pop to clear as they finish.</p>
+<div style="background:#1c1c1e;border-radius:8px;padding:8px 10px;margin-bottom:8px"><div style="font-size:12px">⬇︎ Downloading 12 of 40</div><div style="height:3px;background:#333;border-radius:2px;margin-top:6px"><div style="width:30%;height:3px;background:#0a84ff;border-radius:2px"></div></div></div>
+<div class=row>
+<div class=c><div class=t style="--a:#5b8;--b:#274"><div class=dim></div><span class=badge>☁️</span></div><small>waiting</small></div>
+<div class=c><div class=t style="--a:#c85;--b:#732"><div class=dim></div><span class=badge>☁️</span></div><small>active</small></div>
+<div class=c><div class=t style="--a:#58c;--b:#235"></div><small>done</small></div>
+</div></div>

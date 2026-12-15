@@ -402,6 +402,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
             .where((e) => !_downloadFailed.contains(e.objectKey))
             .firstOrNull;
         if (next == null) break;
+        _markDownload(active: _standInId(next.objectKey));
         final record = await _filed.adopt(
           keys,
           widget.passcodeHash,
@@ -410,13 +411,14 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
         );
         if (record != null) {
           fetchedAny = true;
-        } else {
           if (_entriesWithoutRows.any((e) => e.objectKey == next.objectKey)) {
             // Joined to a photo already held: not fetched again.
             _downloadFailed.add(next.objectKey);
             await _reloadSuperseded();
           }
+        } else {
           _downloadFailed.add(next.objectKey);
+          _markDownload(failed: _standInId(next.objectKey));
           if (fetchedAny) await _dropIfGone(next);
         }
         if (!mounted) return;
@@ -435,7 +437,16 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       // Tried again on the next open.
     } finally {
       _downloading = false;
+      _markDownload();
     }
+  }
+
+  void _markDownload({String? active, String? failed}) {
+    final now = downloadMarks.value;
+    downloadMarks.value = DownloadMarks(
+      active: active,
+      failed: {...now.failed, ?failed},
+    );
   }
 
   /// A listed photo every bucket answers 404 for, and this phone holds no
@@ -455,17 +466,6 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     );
   }
 
-  /// A photo held as a row and as a carrier under another name is shown
-  /// once ([HiddenTwins]).
-  Future<void> _combineTwins(List<IndexEntry> entries) async {
-    try {
-      final rows = await widget.assetRecordStore.forPasscodeHash(
-        widget.passcodeHash,
-      );
-      final joined = await HiddenTwins(widget.assetRecordStore)
-          .combine(rows, entries);
-      if (joined == 0 || !mounted) return;
-      final keys = widget.albumKeys;
   static const _tagsKey = 'hidden_content_tags_v1';
 
   /// Cloud-only photos whose carrier's content tag matches a held row's
@@ -495,6 +495,17 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     } catch (_) {}
   }
 
+  /// A photo held as a row and as a carrier under another name is shown
+  /// once ([HiddenTwins]).
+  Future<void> _combineTwins(List<IndexEntry> entries) async {
+    try {
+      final rows = await widget.assetRecordStore.forPasscodeHash(
+        widget.passcodeHash,
+      );
+      final joined = await HiddenTwins(widget.assetRecordStore)
+          .combine(rows, entries);
+      if (joined == 0 || !mounted) return;
+      final keys = widget.albumKeys;
       if (keys != null) {
         _superseded = await supersededCarrierKeys(
           widget.assetRecordStore,
