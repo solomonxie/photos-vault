@@ -145,6 +145,37 @@ void main() {
     expect(await store.hasCarrier(keys, key), isFalse);
   });
 
+  test('an entry whose bytes a row already holds joins that row instead of '
+      'making a second one', () async {
+    const key = 'originals/20260901120000_aaa.jpg';
+    inBucket.add(key);
+    await store.putCarrierBytes(keys, key, carrier());
+    final held = File('${dir.path}/held.jpg')..writeAsBytesSync(original);
+    await records.upsert(
+      localId: 'photokit-1',
+      contentHash: 'library-id',
+      platform: 'ios',
+      sourceType: AssetSourceType.manualFile,
+      sourcePath: held.path,
+      createdAt: DateTime(2026, 9, 1, 12),
+      width: 640,
+      height: 480,
+      passcodeHash: 'h',
+    );
+    final entry = IndexEntry(
+      objectKey: key,
+      takenAt: DateTime(2026, 9, 1, 12),
+      width: 640,
+      height: 480,
+      isVideo: false,
+    );
+
+    final record = (await filed.adopt(keys, 'h', entry, download: true))!;
+    expect(record.localId, 'photokit-1');
+    expect(record.stateOf(DerivativeKind.original).destinationKey, key);
+    expect((await records.forPasscodeHash('h')), hasLength(1));
+  });
+
   test('a carrier never sent is left as it is: it is the only copy', () async {
     const key = 'originals/20260901120000_def.jpg';
     await store.putCarrierBytes(keys, key, carrier());

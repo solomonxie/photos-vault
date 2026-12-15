@@ -17,6 +17,7 @@ import 'carrier.dart';
 import 'carrier_stream.dart';
 import 'cipher.dart';
 import 'gallery.dart' show payloadOfPrefix, siblingCarrierKeys;
+import 'hidden_twins.dart';
 import 'keys.dart';
 import 'object_key.dart';
 import 'plain_files.dart';
@@ -96,6 +97,13 @@ class FiledPhotos {
     var path = await _openLocal(keys, key, to);
     if (path == null && download) path = await _openRemote(keys, key, to);
     if (path == null) return null;
+    final hash = await _hashFile(path);
+    final twin = await _heldTwin(passcodeHash, entry, hash);
+    if (twin != null) {
+      await _drop(path);
+      await joinCarrier(records, twin, key);
+      return await records.getByLocalId(twin.localId) ?? twin;
+    }
     // An entry filed before the index recorded motion says null, not
     // false: its `.mov` may be there, and is looked for rather than lost.
     final motionKey = _motionKeyOf(key);
@@ -106,7 +114,7 @@ class FiledPhotos {
         await _restoreMotion(keys, motionKey, path, download: download);
     await records.upsert(
       localId: localId,
-      contentHash: await _hashFile(path),
+      contentHash: hash,
       platform: Platform.operatingSystem,
       sourceType: AssetSourceType.manualFile,
       sourcePath: path,
@@ -149,6 +157,41 @@ class FiledPhotos {
     // bucket is seen to hold it.
     await _store.removeAll(keys, [if (stillUp) key, if (motionUp) motionKey]);
     return records.getByLocalId(localId);
+  }
+
+  /// A row here holding the very bytes of [entry]'s carrier ([hash]): the
+  /// same photo under another name. Only rows of the same instant and size
+  /// are read, so a burst is told apart and few files are hashed.
+  Future<AssetRecord?> _heldTwin(
+    String passcodeHash,
+    IndexEntry entry,
+    String hash,
+  ) async {
+    final print = HiddenTwins.fingerprint(
+      entry.takenAt,
+      entry.width,
+      entry.height,
+      entry.isVideo,
+    );
+    if (print == null) return null;
+    for (final r in await records.forPasscodeHash(passcodeHash)) {
+      if (r.localDeleted || r.sourcePath == null) continue;
+      if (HiddenTwins.fingerprint(
+            r.createdAt,
+            r.width ?? 0,
+            r.height ?? 0,
+            r.countsAsVideo,
+          ) !=
+          print) {
+        continue;
+      }
+      try {
+        if (r.contentHash == hash || await _hashFile(r.sourcePath!) == hash) {
+          return r;
+        }
+      } catch (_) {}
+    }
+    return null;
   }
 
   /// The row a carry of [objectKey] makes: the same whichever phone or

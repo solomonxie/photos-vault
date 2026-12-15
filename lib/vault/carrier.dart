@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -75,34 +76,63 @@ class CarrierMeta {
     required this.width,
     required this.height,
     required this.isVideo,
+    this.contentTag,
   });
 
   static const bytes = 20;
+  static const tagBytes = 16;
+  static const _tagFlagAt = 17;
 
   final DateTime takenAt;
   final int width;
   final int height;
   final bool isVideo;
 
+  /// [contentTagOf] of the original; null on carriers written before it.
+  final Uint8List? contentTag;
+
+  /// How much of a decrypted thumbnail section is meta, from its own flag.
+  static int lengthIn(Uint8List plain) =>
+      bytes +
+      (plain.length > _tagFlagAt && plain[_tagFlagAt] == 1 ? tagBytes : 0);
+
   Uint8List toBytes() {
-    final out = ByteData(bytes)
+    final tag = contentTag;
+    final out = ByteData(bytes + (tag == null ? 0 : tagBytes))
       ..setInt64(0, takenAt.millisecondsSinceEpoch)
       ..setUint32(8, width)
       ..setUint32(12, height)
-      ..setUint8(16, isVideo ? 1 : 0);
-    return out.buffer.asUint8List();
+      ..setUint8(16, isVideo ? 1 : 0)
+      ..setUint8(_tagFlagAt, tag == null ? 0 : 1);
+    final raw = out.buffer.asUint8List();
+    if (tag != null) raw.setRange(bytes, bytes + tagBytes, tag);
+    return raw;
   }
 
   static CarrierMeta fromBytes(Uint8List raw) {
     final view = ByteData.sublistView(raw);
+    final tagged = raw.length >= bytes + tagBytes && raw[_tagFlagAt] == 1;
     return CarrierMeta(
       takenAt: DateTime.fromMillisecondsSinceEpoch(view.getInt64(0)),
       width: view.getUint32(8),
       height: view.getUint32(12),
       isVideo: view.getUint8(16) == 1,
+      contentTag: tagged
+          ? Uint8List.fromList(raw.sublist(bytes, bytes + tagBytes))
+          : null,
     );
   }
 }
+
+/// A keyed fingerprint of a photo's bytes ([contentHash], the file's
+/// SHA-256): the same photo gives the same tag under one album's key, and
+/// the tag says nothing to anyone without it.
+Uint8List contentTagOf(CarrierKeys keys, String contentHash) =>
+    Uint8List.sublistView(
+      vaultHmac(keys.nameKey, utf8.encode('content|$contentHash')),
+      0,
+      CarrierMeta.tagBytes,
+    );
 
 class CarrierHeader {
   const CarrierHeader({
@@ -397,7 +427,9 @@ Uint8List? openThumbnail({
     iv: header.ivThumb,
     data: encThumb,
   );
-  return header.isV2 ? Uint8List.sublistView(plain, CarrierMeta.bytes) : plain;
+  return header.isV2
+      ? Uint8List.sublistView(plain, CarrierMeta.lengthIn(plain))
+      : plain;
 }
 
 /// A v2 carrier's own description of its photo, from the first bytes of it.
@@ -431,7 +463,7 @@ CarrierMeta? openMeta({
     data: encThumb,
   );
   return CarrierMeta.fromBytes(
-    Uint8List.sublistView(plain, 0, CarrierMeta.bytes),
+    Uint8List.sublistView(plain, 0, CarrierMeta.lengthIn(plain)),
   );
 }
 

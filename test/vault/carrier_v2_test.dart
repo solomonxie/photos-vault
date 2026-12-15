@@ -88,6 +88,43 @@ void main() {
       expect(read.isVideo, isFalse);
     });
 
+    test('a content tag rides in the meta and leaves the thumbnail intact', () {
+      final tag = contentTagOf(keys, 'abc');
+      final tagged = buildJpegCarrier(
+        cipher: cipher,
+        keys: keys,
+        masterSalt: salt,
+        decoy: decoyJpeg(),
+        thumbnail: thumbnail,
+        original: original,
+        extension: 'heic',
+        nonce: nonce,
+        meta: CarrierMeta(
+          takenAt: meta.takenAt,
+          width: 1,
+          height: 2,
+          isVideo: false,
+          contentTag: tag,
+        ),
+      )!;
+      final payload = carrierPayloadFromPrefix(tagged.sublist(0, 64 * 1024));
+
+      expect(
+        openMeta(
+          cipher: cipher,
+          keys: keys,
+          payloadPrefix: payload,
+        )!.contentTag,
+        tag,
+      );
+      expect(
+        openThumbnail(cipher: cipher, keys: keys, payloadPrefix: payload),
+        thumbnail,
+      );
+      expect(contentTagOf(keys, 'abd'), isNot(tag));
+      expect(contentTagOf(other, 'abc'), isNot(tag));
+    });
+
     test('another album opens none of it', () {
       final payload = payloadOf(jpegCarrier())!;
 

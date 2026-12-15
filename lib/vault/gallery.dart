@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -16,6 +17,7 @@ import 'carrier_stream.dart';
 import 'cipher.dart';
 import 'jpeg_segments.dart';
 import 'keys.dart';
+import 'object_key.dart';
 import 'store.dart';
 
 /// Draws hidden photos.
@@ -69,6 +71,10 @@ class VaultGallery {
   /// Decoded tiles for this session. Dropped when the album closes, along
   /// with everything else this screen knows.
   final Map<String, Uint8List> _memory = {};
+
+  /// [carrierIdentity] to base64 [contentTag] of each carrier whose prefix
+  /// this visit read; the prefix is fetched for the tile anyway.
+  final Map<String, String> contentTags = {};
 
   /// The album's listing — from the bucket when it answers, from the local
   /// mirror when it doesn't.
@@ -245,6 +251,14 @@ class VaultGallery {
       payloadPrefix: payload,
     );
     if (opened == null) return null;
+    final tag = openMeta(
+      cipher: _cipher,
+      keys: keys.carrier,
+      payloadPrefix: payload,
+    )?.contentTag;
+    if (tag != null) {
+      contentTags[carrierIdentity(objectKey)] = base64Encode(tag);
+    }
     _memory[objectKey] = opened;
     await _store.writeThumbnail(keys, objectKey, opened);
     return opened;

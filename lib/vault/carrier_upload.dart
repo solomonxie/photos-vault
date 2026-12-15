@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../photos/file_hash.dart' as file_hash;
 import '../photos/smaller_export.dart';
 import '../photos/image_pipeline.dart';
 import '../storage/asset_record.dart';
@@ -114,6 +115,7 @@ class CarrierBuilder {
       width: record.width ?? 0,
       height: record.height ?? 0,
       isVideo: record.countsAsVideo,
+      contentTag: await _tagOf(keys, filePath),
     );
     final baseName = hiddenBaseName(keys.carrier, record);
 
@@ -145,6 +147,15 @@ class CarrierBuilder {
     if (carrier == null) return null;
     _decoyUses[chosen.id] = (_decoyUses[chosen.id] ?? 0) + 1;
     return carrier;
+  }
+
+  /// Null when the file cannot be read: the carrier is then just untagged.
+  Future<Uint8List?> _tagOf(AlbumKeys keys, String path) async {
+    try {
+      return contentTagOf(keys.carrier, await file_hash.hashFile(path));
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<File?> _photoCarrier({

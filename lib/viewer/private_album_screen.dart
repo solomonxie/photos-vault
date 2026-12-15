@@ -370,7 +370,12 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     });
     await _reloadHoldings();
     unawaited(_combineTwins(entries));
-    unawaited(gallery.prefetchThumbnails(entries));
+    unawaited(_combineByContent(gallery));
+    unawaited(
+      gallery
+          .prefetchThumbnails(entries)
+          .then((_) => _combineByContent(gallery)),
+    );
     // Filed while there was no bucket: offered up now one may exist.
     unawaited(gallery.sendUnsent(entries));
     unawaited(_bringBackFiled());
@@ -406,6 +411,11 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
         if (record != null) {
           fetchedAny = true;
         } else {
+          if (_entriesWithoutRows.any((e) => e.objectKey == next.objectKey)) {
+            // Joined to a photo already held: not fetched again.
+            _downloadFailed.add(next.objectKey);
+            await _reloadSuperseded();
+          }
           _downloadFailed.add(next.objectKey);
           if (fetchedAny) await _dropIfGone(next);
         }
@@ -456,6 +466,35 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
           .combine(rows, entries);
       if (joined == 0 || !mounted) return;
       final keys = widget.albumKeys;
+  static const _tagsKey = 'hidden_content_tags_v1';
+
+  /// Cloud-only photos whose carrier's content tag matches a held row's
+  /// own file are that photo: joined, not shown twice. Tags are kept so a
+  /// later visit needs no read.
+  Future<void> _combineByContent(VaultGallery gallery) async {
+    final keys = widget.albumKeys;
+    if (keys == null) return;
+    try {
+      final store = widget.assetRecordStore;
+      final raw = await store.getAppState(_tagsKey);
+      final tags = <String, String>{
+        if (raw != null) ...(jsonDecode(raw) as Map).cast<String, String>(),
+        ...gallery.contentTags,
+      };
+      if (tags.isEmpty || !mounted) return;
+      await store.setAppState(_tagsKey, jsonEncode(tags));
+      final joined = await HiddenContentTwins(store, keys.carrier).combine(
+        await store.forPasscodeHash(widget.passcodeHash),
+        _entriesWithoutRows,
+        tags,
+      );
+      if (joined == 0 || !mounted) return;
+      await _reloadSuperseded();
+      await _reload();
+      await _reloadHoldings();
+    } catch (_) {}
+  }
+
       if (keys != null) {
         _superseded = await supersededCarrierKeys(
           widget.assetRecordStore,

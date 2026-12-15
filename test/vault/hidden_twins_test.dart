@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos_vault/storage/asset_record.dart';
 import 'package:photos_vault/vault/album_index.dart';
+import 'package:photos_vault/vault/carrier.dart';
 import 'package:photos_vault/vault/hidden_twins.dart';
 import 'package:photos_vault/vault/retired_carriers.dart';
 
@@ -84,6 +88,40 @@ void main() {
         ],
       ),
       0,
+    );
+  });
+
+  test('a cloud-only photo is the row whose file has its content tag, '
+      'even among same-moment photos', () async {
+    final keys = CarrierKeys.forAlbum(Uint8List(32));
+    final a = await row('manual:a');
+    final b = await row('manual:b');
+    await store.setSourcePath('manual:a', '/a');
+    await store.setSourcePath('manual:b', '/b');
+    final rows = [
+      (await store.getByLocalId('manual:a'))!,
+      (await store.getByLocalId('manual:b'))!,
+    ];
+    final tags = {'originals/y': base64Encode(contentTagOf(keys, 'hash-b'))};
+
+    final joined = await HiddenContentTwins(
+      store,
+      keys,
+      hashFile: (path) async => 'hash-${path.substring(1)}',
+    ).combine(rows, [entry('originals/y')], tags);
+
+    expect(joined, 1);
+    expect(
+      (await store.getByLocalId(b.localId))!
+          .stateOf(DerivativeKind.original)
+          .destinationKey,
+      'originals/y',
+    );
+    expect(
+      (await store.getByLocalId(a.localId))!
+          .stateOf(DerivativeKind.original)
+          .destinationKey,
+      isNull,
     );
   });
 }
