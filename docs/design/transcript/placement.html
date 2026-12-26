@@ -1,0 +1,46 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box}body{margin:0;background:#0b0b0c;color:#fff;font:14px -apple-system,Helvetica;padding:28px;width:1480px}
+h1{font-size:20px;margin:0 0 4px}.s{color:#999;margin:0 0 20px}
+.grid{display:flex;gap:24px}.col{width:280px}.col h2{font-size:14px;margin:0 0 2px}.col p{color:#9a9a9f;font-size:12px;margin:0 0 10px;height:52px}
+.phone{position:relative;width:280px;height:560px;border-radius:36px;background:#000;border:6px solid #2a2a2c;overflow:hidden}
+.vid{height:150px;background:linear-gradient(160deg,#c98a4a,#5a3a22 60%,#2b1d14)}
+.info{position:absolute;left:0;right:0;bottom:0;top:120px;background:#1c1c1e;border-radius:20px 20px 0 0;padding:10px 16px}
+.grab{width:36px;height:4px;border-radius:2px;background:#555;margin:0 auto 12px}
+.hd{display:flex;justify-content:space-between;align-items:center}.hd b{font-size:16px}
+.k{color:#8e8e93;font-size:12px;margin:12px 0 2px}.v{font-size:14px}
+.chip{display:inline-block;background:#2c2c2e;border-radius:12px;padding:4px 10px;font-size:12px;margin:2px 2px 0 0}
+.btn{background:#2c2c2e;border-radius:10px;padding:11px;text-align:center;font-size:14px}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.bot{position:absolute;left:16px;right:16px;bottom:18px}
+.ic{width:34px;height:34px;border-radius:17px;background:#2c2c2e;display:flex;align-items:center;justify-content:center;font-size:16px}
+.blue{color:#0a84ff}
+.list{background:#2c2c2e;border-radius:12px;margin-top:10px}.list div{padding:11px 14px;display:flex;justify-content:space-between;font-size:14px}.list div+div{border-top:1px solid #ffffff18}.list small{color:#8e8e93;font-size:12px}
+</style>
+<h1>Transcript placement — info page (after tapping ⓘ)</h1><p class=s>Static mocks, nothing built. Bottom bar button is removed in all of them. Transcript only appears on videos.</p>
+<div class=grid>
+
+<div class=col><h2>A · Edit + Transcript side by side</h2><p>Same big bottom row, split in two halves. Simplest, most discoverable.</p>
+<div class=phone><div class=vid></div><div class=info><div class=grab></div><div class=hd><b>Dec 21, 2026 · 3:14 PM</b></div>
+<div class=k>Location</div><div class=v>Vancouver, BC</div><div class=k>People</div><span class=chip>Mia</span><span class=chip>Leo</span><div class=k>Albums</div><span class=chip>Family</span>
+<div class=bot><div class=row><div class=btn>⚙︎ Edit</div><div class=btn>💬 Transcript</div></div></div></div></div></div>
+
+<div class=col><h2>B · Icon buttons in the header</h2><p>Title row gets two round icons on the right: pencil (Edit) and captions. Bottom button goes away; list gets more room.</p>
+<div class=phone><div class=vid></div><div class=info><div class=grab></div><div class=hd><b>Dec 21, 2026</b><span class=row style="flex:none"><span class=ic>✎</span><span class="ic blue">💬</span></span></div>
+<div class=k>Location</div><div class=v>Vancouver, BC</div><div class=k>People</div><span class=chip>Mia</span><span class=chip>Leo</span><div class=k>Albums</div><span class=chip>Family</span></div></div></div>
+
+<div class=col><h2>C · Small pills, bottom, centred</h2><p>Edit shrinks from full width to a compact pill; Transcript is a matching pill next to it.</p>
+<div class=phone><div class=vid></div><div class=info><div class=grab></div><div class=hd><b>Dec 21, 2026 · 3:14 PM</b></div>
+<div class=k>Location</div><div class=v>Vancouver, BC</div><div class=k>People</div><span class=chip>Mia</span><span class=chip>Leo</span><div class=k>Albums</div><span class=chip>Family</span>
+<div class=bot style="display:flex;justify-content:center;gap:10px"><div class=btn style="padding:10px 22px;border-radius:20px">⚙︎ Edit</div><div class=btn style="padding:10px 22px;border-radius:20px">💬 Transcript</div></div></div></div></div>
+
+<div class=col><h2>D · A row in the list, with preview</h2><p>Transcript is an info row like Location, showing the first words. Tap opens the lyrics sheet. Edit stays as is.</p>
+<div class=phone><div class=vid></div><div class=info><div class=grab></div><div class=hd><b>Dec 21, 2026 · 3:14 PM</b></div>
+<div class=k>Location</div><div class=v>Vancouver, BC</div><div class=list><div><span>💬 Transcript</span><small>“Okay everyone, ready…” ›</small></div></div><div class=k>People</div><span class=chip>Mia</span><span class=chip>Leo</span>
+<div class=bot><div class=btn>⚙︎ Edit</div></div></div></div></div>
+
+<div class=col><h2>E · Edit moves up, Transcript takes the bottom</h2><p>Small Edit pill in the header (top-right); a full-width Transcript button at the bottom, only on videos.</p>
+<div class=phone><div class=vid></div><div class=info><div class=grab></div><div class=hd><b>Dec 21, 2026</b><span class=btn style="padding:6px 14px;border-radius:16px;font-size:13px">⚙︎ Edit</span></div>
+<div class=k>Location</div><div class=v>Vancouver, BC</div><div class=k>People</div><span class=chip>Mia</span><span class=chip>Leo</span><div class=k>Albums</div><span class=chip>Family</span>
+<div class=bot><div class=btn>💬 Transcript</div></div></div></div></div>
+
+</div>

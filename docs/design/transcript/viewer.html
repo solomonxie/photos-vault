@@ -1,0 +1,63 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box}body{margin:0;background:#0b0b0c;color:#fff;font:14px -apple-system,Helvetica;padding:26px;width:1500px}
+h1{font-size:20px;margin:0 0 4px}h3{font-size:15px;margin:26px 0 10px;color:#0a84ff}.s{color:#999;margin:0}
+.grid{display:flex;gap:22px}.col{width:270px}.col h2{font-size:13px;margin:0 0 2px}.col p{color:#9a9a9f;font-size:11.5px;margin:0 0 8px;height:50px}
+.phone{position:relative;width:270px;height:540px;border-radius:34px;background:#000;border:6px solid #2a2a2c;overflow:hidden}
+.vid{position:absolute;left:0;right:0;background:linear-gradient(160deg,#c98a4a,#5a3a22 60%,#2b1d14)}
+.top{position:absolute;left:0;right:0;top:30px;display:flex;justify-content:space-between;padding:0 14px;color:#0a84ff;font-size:14px;z-index:3}
+.bar{position:absolute;left:0;right:0;bottom:0;height:64px;background:#1c1c1e;display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;font-size:21px}
+.ln{padding:5px 0;font-size:15px;color:#6e6e73;line-height:1.3}.ln.on{color:#fff;font-weight:600;font-size:17px}.ln.past{color:#98989d}
+.ts{font-size:9px;color:#0a84ff;margin-right:6px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#1c1c1e;border-radius:18px 18px 0 0;padding:8px 14px;overflow:hidden}
+.grab{width:34px;height:4px;border-radius:2px;background:#555;margin:0 auto 8px}
+.pill{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;background:#2c2c2eE8;border-radius:26px;padding:10px 20px;display:flex;gap:20px;font-size:19px}
+.cap{position:absolute;left:14px;right:14px;text-align:center;font-size:14px;font-weight:600;background:#000a;border-radius:8px;padding:5px 8px}
+.scrub{position:absolute;left:14px;right:14px;height:3px;background:#ffffff40;border-radius:2px}.scrub i{display:block;width:40%;height:3px;background:#fff;border-radius:2px}
+.seg{display:flex;background:#2c2c2e;border-radius:9px;padding:2px;font-size:12px;margin:2px 0 8px}.seg span{flex:1;text-align:center;padding:5px;border-radius:7px}.seg .a{background:#636366}
+.menu{position:absolute;right:12px;width:190px;background:#2a2a2cF0;border-radius:16px;font-size:13px;overflow:hidden;box-shadow:0 8px 24px #000a}.menu div{padding:10px 14px;border-top:1px solid #ffffff1c}.menu div:first-child{border:0}
+.fab{position:absolute;width:38px;height:38px;border-radius:19px;background:#000a;display:flex;align-items:center;justify-content:center;font-size:16px}
+</style>
+<h1>Viewer — bottom bar and transcript</h1><p class=s>Static mocks, nothing built. Part 1: the bottom bar. Part 2: transcript that sits with the video and scrolls.</p>
+
+<h3>Part 1 · Bottom bar</h3>
+<div class=grid>
+<div class=col><h2>B1 · Floating pill, fewer icons</h2><p>Small translucent pill over the photo: Share, Heart, Trash, and ••• for Archive, Info, Transcript.</p>
+<div class=phone><div class=top><span>‹</span><span></span></div><div class=vid style="top:0;bottom:0"></div>
+<div class=pill><span>↗</span><span>♥</span><span style="color:#ff453a">🗑</span><span>•••</span></div></div></div>
+
+<div class=col><h2>B2 · No bar; actions at the top</h2><p>Photo gets the whole screen. Top-right: ♥ and ••• (Share, Archive, Info, Transcript, Delete). Swipe up still opens info.</p>
+<div class=phone><div class=top><span>‹</span><span>♥ &nbsp; •••</span></div><div class=vid style="top:0;bottom:0"></div>
+<div class=menu style="top:56px"><div>Share</div><div>Archive</div><div>Info</div><div>Transcript</div><div style="color:#ff453a">Delete</div></div></div></div>
+
+<div class=col><h2>B3 · Bar auto-hides</h2><p>Same icons, but the bar fades away after a moment and returns on tap. Photo is clean while you look at it.</p>
+<div class=phone><div class=top style="opacity:.3"><span>‹</span><span></span></div><div class=vid style="top:0;bottom:0"></div>
+<div class=bar style="background:#1c1c1ecc;opacity:.35"><span>↗</span><span>♥</span><span>▭</span><span>ⓘ</span><span>🗑</span></div></div></div>
+
+<div class=col><h2>B4 · Slim bar, 3 icons</h2><p>Share, Heart, Info only — thin, no extra height. Archive and Delete move into Info (swipe up) with Edit.</p>
+<div class=phone><div class=top><span>‹</span><span></span></div><div class=vid style="top:0;bottom:36px"></div>
+<div class=bar style="height:36px;padding-top:6px;font-size:17px;justify-content:space-around"><span>↗</span><span>♥</span><span>ⓘ</span></div></div></div>
+</div>
+
+<h3>Part 2 · Transcript, with the video visible and scrollable</h3>
+<div class=grid>
+<div class=col><h2>T1 · Split screen</h2><p>Video shrinks to the top half, lyrics fill the bottom half and scroll freely. Close returns to full video.</p>
+<div class=phone><div class=top><span>‹</span><span>Export</span></div><div class=vid style="top:60px;height:200px"></div><div class=scrub style="top:270px"><i></i></div>
+<div style="position:absolute;top:290px;bottom:0;left:0;right:0;padding:4px 16px;overflow:hidden"><div class="ln past"><span class=ts>0:08</span>So we got here early</div><div class="ln past"><span class=ts>0:12</span>and nobody was around</div><div class="ln on"><span class=ts>0:16</span>Okay, everyone, ready?</div><div class=ln><span class=ts>0:20</span>Three, two, one</div><div class=ln><span class=ts>0:24</span>There it goes</div><div class=ln><span class=ts>0:29</span>Look at that</div></div></div></div>
+
+<div class=col><h2>T2 · Live captions on the video</h2><p>Current phrase shown as a subtitle over the video; tap it (or a caption icon) to expand to the full scrolling list.</p>
+<div class=phone><div class=top><span>‹</span><span></span></div><div class=vid style="top:0;bottom:64px"></div>
+<div class=cap style="bottom:130px">Okay, everyone, ready?</div><div class=scrub style="bottom:90px"><i></i></div>
+<div class=bar><span>↗</span><span>♥</span><span>▭</span><span>ⓘ</span><span>🗑</span></div></div></div>
+
+<div class=col><h2>T3 · Draggable sheet, 3 heights</h2><p>Sheet over the video you can drag: peek (one line), half (video still above), full (list only). Scrolls inside.</p>
+<div class=phone><div class=top><span>‹</span><span></span></div><div class=vid style="top:0;bottom:0"></div>
+<div class=sheet style="height:270px"><div class=grab></div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><b>Transcript</b><span style="color:#0a84ff">Export</span></div><div class="ln past"><span class=ts>0:12</span>and nobody was around</div><div class="ln on"><span class=ts>0:16</span>Okay, everyone, ready?</div><div class=ln><span class=ts>0:20</span>Three, two, one</div><div class=ln><span class=ts>0:24</span>There it goes</div></div></div></div>
+
+<div class=col><h2>T4 · Tab in the pull-up panel</h2><p>The pull-up opens only half-way, video pinned above. A segment switches Info | Transcript; both scroll.</p>
+<div class=phone><div class=top><span>‹</span><span></span></div><div class=vid style="top:0;height:240px"></div>
+<div class=sheet style="top:230px"><div class=grab></div><div class=seg><span>Info</span><span class=a>Transcript</span></div><div class="ln past"><span class=ts>0:12</span>and nobody was around</div><div class="ln on"><span class=ts>0:16</span>Okay, everyone, ready?</div><div class=ln><span class=ts>0:20</span>Three, two, one</div><div class=ln><span class=ts>0:24</span>There it goes</div><div class=ln><span class=ts>0:29</span>Look at that</div></div></div></div>
+
+<div class=col><h2>T5 · Swipe-up from the video itself</h2><p>On a video, swipe up shows Transcript first (video shrinks to the top, scrolling list below); swipe further for Info and Edit.</p>
+<div class=phone><div class=top><span>‹</span><span>⋯</span></div><div class=vid style="top:60px;height:170px"></div><div class=scrub style="top:240px"><i></i></div>
+<div style="position:absolute;top:260px;bottom:0;left:0;right:0;padding:4px 16px;background:#1c1c1e;border-radius:18px 18px 0 0"><div class=grab></div><div class="ln past"><span class=ts>0:12</span>and nobody was around</div><div class="ln on"><span class=ts>0:16</span>Okay, everyone, ready?</div><div class=ln><span class=ts>0:20</span>Three, two, one</div><div class=ln><span class=ts>0:24</span>There it goes</div><div style="color:#8e8e93;font-size:11px;margin-top:8px">↓ Info · Edit below</div></div></div></div>
+</div>
