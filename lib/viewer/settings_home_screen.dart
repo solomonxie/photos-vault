@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../l10n/app_localizations.dart';
 import '../upload/sync_job.dart';
+import 'privacy_welcome.dart';
 
 CupertinoListTile settingsRow({
   required IconData icon,
@@ -207,6 +208,33 @@ class _SettingsHomeScreenState extends State<SettingsHomeScreen> {
                 onTap: widget.onDeveloper,
               ),
             ]),
+          ),
+          SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
+              backgroundColor: const Color(0xFF1C1C1E),
+              decoration: sectionDecoration,
+              footer: Text(
+                l10n.settingsOpenSourceFooter,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: CupertinoColors.systemGrey,
+                ),
+              ),
+              children: [
+                settingsRow(
+                  icon: CupertinoIcons.lock_fill,
+                  color: CupertinoColors.systemGreen,
+                  title: l10n.settingsPrivacyRow,
+                  onTap: () => showPrivacyWelcome(context),
+                ),
+                settingsRow(
+                  icon: CupertinoIcons.chevron_left_slash_chevron_right,
+                  color: CupertinoColors.systemGrey,
+                  title: l10n.settingsSourceCodeRow,
+                  onTap: openSourceCode,
+                ),
+              ],
+            ),
           ),
           SliverToBoxAdapter(child: SectionHeader(title: l10n.privacyHeading)),
           const SliverToBoxAdapter(child: PrivacyNote()),

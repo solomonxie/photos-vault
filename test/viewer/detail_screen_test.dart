@@ -967,6 +967,10 @@ void main() {
     expect(find.text('No Location', skipOffstage: false), findsOneWidget);
     expect(find.text('No Location'), findsNothing);
 
+    await tester.tap(find.byKey(const ValueKey('detailMoreButton')));
+
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(CupertinoIcons.info_circle));
     await tester.pumpAndSettle();
 
@@ -993,6 +997,8 @@ void main() {
           ),
         ),
       );
+      await tester.tap(find.byKey(const ValueKey('detailMoreButton')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(CupertinoIcons.info_circle));
       await tester.pumpAndSettle();
 
@@ -1063,6 +1069,10 @@ void main() {
     );
     await tester.pump();
 
+    await tester.tap(find.byKey(const ValueKey('detailMoreButton')));
+
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(CupertinoIcons.share));
     await tester.pumpAndSettle();
     expect(find.text('Share Original'), findsOneWidget);
@@ -1071,6 +1081,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.drag(find.byType(PageView), const Offset(-800, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detailMoreButton')));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(CupertinoIcons.share));
     await tester.pumpAndSettle();
@@ -1104,6 +1116,10 @@ void main() {
     );
     await tester.pump();
 
+    await tester.tap(find.byKey(const ValueKey('detailMoreButton')));
+
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(CupertinoIcons.share));
     await tester.pumpAndSettle();
     expect(find.text('Open in Browser'), findsNothing);
@@ -1111,6 +1127,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.drag(find.byType(PageView), const Offset(-800, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detailMoreButton')));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(CupertinoIcons.share));
     await tester.pumpAndSettle();

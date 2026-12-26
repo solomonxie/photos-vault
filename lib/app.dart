@@ -21,7 +21,10 @@ class App extends StatelessWidget {
     this.albumStore,
     this.syncJobStore,
     this.personStore,
+    this.privacyWelcome = false,
   });
+
+  final bool privacyWelcome;
 
   /// Overridable for tests so widget tests never touch the real
   /// secure-storage platform channel.
@@ -96,6 +99,7 @@ class App extends StatelessWidget {
           albumStore: albumStore,
           syncJobStore: syncJobStore,
           personStore: personStore,
+          privacyWelcome: privacyWelcome,
           // The real app keeps working in the background while it's open:
           // uploads still owed, then the camera roll, then faces.
           backgroundPassInterval: const Duration(seconds: 20),

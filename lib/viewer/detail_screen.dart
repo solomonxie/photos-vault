@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:async';
 import 'dart:io';
 
@@ -52,6 +51,7 @@ import 'photo_edit_screen.dart';
 import 'person_picker_sheet.dart';
 import 'search_picker_sheet.dart';
 import 'video_controls.dart';
+import 'video_transcript.dart';
 import 'date_editor.dart';
 
 /// Matches `CupertinoThemeData.scaffoldBackgroundColor` in app.dart — pure
@@ -277,6 +277,16 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (_records.any((r) => r.isVideo)) {
+      VideoTranscript().available().then((ok) {
+        if (ok && mounted) setState(() => _transcriptReady = true);
+      });
+    }
+  }
+
+  @override
   void dispose() {
     for (final controller in _scrollControllers.values) {
       controller.dispose();
@@ -368,6 +378,28 @@ class _DetailScreenState extends State<DetailScreen> {
   /// are resolved on demand (same as `_MediaPageState` does for display) —
   /// this doesn't share that widget's cached path since Share/Edit live in
   /// this state, not that one's.
+  bool _transcriptReady = false;
+
+  final _transcripts = VideoTranscript();
+  bool _transcriptOpen = false;
+  String? _transcriptPath;
+
+  Future<void> _showTranscript() async {
+    final path = await _resolvePath(_records[_index]);
+    if (path == null || !mounted) return;
+    setState(() {
+      _transcriptPath = path;
+      _transcriptOpen = true;
+    });
+  }
+
+  void _closeTranscript() => setState(() => _transcriptOpen = false);
+
+  void _transcriptToInfo() {
+    _closeTranscript();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealInfoPanel());
+  }
+
   Future<String?> _resolvePath(AssetRecord record) async {
     final direct = record.sourcePath;
     if (direct != null) return direct;
@@ -595,25 +627,89 @@ class _DetailScreenState extends State<DetailScreen> {
     );
   }
 
-  Widget _barButton(
+  Widget _topButton(
     IconData icon,
     VoidCallback onPressed, {
     Key? key,
     String? label,
-    Color color = CupertinoColors.white,
-  }) => Expanded(
-    child: Semantics(
-      label: label,
-      button: true,
-      child: CupertinoButton(
-        key: key,
-        padding: EdgeInsets.zero,
-        minimumSize: const Size.fromHeight(52),
-        onPressed: onPressed,
-        child: Icon(icon, size: 30, color: color),
-      ),
+  }) => Semantics(
+    label: label,
+    button: true,
+    child: CupertinoButton(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      minimumSize: const Size(44, 44),
+      onPressed: onPressed,
+      child: Icon(icon, size: 26, color: CupertinoColors.white),
     ),
   );
+
+  Future<void> _showMore() async {
+    final l10n = AppLocalizations.of(context)!;
+    final record = _records[_index];
+    final action = await showCupertinoModalPopup<VoidCallback>(
+      context: context,
+      builder: (sheet) {
+        Widget item(
+          IconData icon,
+          String text,
+          VoidCallback run, {
+          Key? key,
+          bool destructive = false,
+        }) => CupertinoActionSheetAction(
+          key: key,
+          isDestructiveAction: destructive,
+          onPressed: () => Navigator.of(sheet).pop(run),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 8),
+              Text(text),
+            ],
+          ),
+        );
+        return CupertinoActionSheet(
+          actions: [
+            item(CupertinoIcons.share, l10n.detailShareAction, _showShareSheet),
+            if (widget.onToggleArchive != null && record.passcodeHash == null)
+              item(
+                record.isArchived
+                    ? CupertinoIcons.archivebox_fill
+                    : CupertinoIcons.archivebox,
+                record.isArchived ? l10n.archiveUndoAction : l10n.archiveAction,
+                _toggleArchive,
+                key: const ValueKey('detailArchiveButton'),
+              ),
+            item(
+              CupertinoIcons.info_circle,
+              l10n.detailInfoAction,
+              _revealInfoPanel,
+            ),
+            if (record.isVideo && _transcriptReady)
+              item(
+                CupertinoIcons.captions_bubble,
+                l10n.transcriptAction,
+                _showTranscript,
+                key: const ValueKey('detailTranscriptButton'),
+              ),
+            item(
+              CupertinoIcons.trash,
+              widget.deleteLabel ?? l10n.actionDelete,
+              _delete,
+              key: const ValueKey('detailDeleteButton'),
+              destructive: true,
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(sheet).pop(),
+            child: Text(l10n.actionCancel),
+          ),
+        );
+      },
+    );
+    action?.call();
+  }
 
   /// Live pages sit next to the current one: looked for there first, so a
   /// rebuild doesn't scan the whole list.
@@ -666,6 +762,21 @@ class _DetailScreenState extends State<DetailScreen> {
                         style: const TextStyle(color: CupertinoColors.white),
                       ),
                     ),
+                    const Spacer(),
+                    if (widget.onToggleFavorite != null &&
+                        _records[_index].passcodeHash == null)
+                      _topButton(
+                        _records[_index].isFavorite
+                            ? CupertinoIcons.heart_fill
+                            : CupertinoIcons.heart,
+                        _toggleFavorite,
+                      ),
+                    _topButton(
+                      CupertinoIcons.ellipsis_circle,
+                      _showMore,
+                      key: const ValueKey('detailMoreButton'),
+                      label: l10n.detailMoreButton,
+                    ),
                   ],
                 ),
               ),
@@ -683,7 +794,10 @@ class _DetailScreenState extends State<DetailScreen> {
                 physics: _zoomed || _pulling
                     ? const NeverScrollableScrollPhysics()
                     : null,
-                onPageChanged: (i) => setState(() => _index = i),
+                onPageChanged: (i) => setState(() {
+                  _index = i;
+                  _transcriptOpen = false;
+                }),
                 // Keyed by photo: after a delete the next page must not
                 // inherit the deleted one's loaded file or video.
                 findChildIndexCallback: (key) =>
@@ -714,53 +828,18 @@ class _DetailScreenState extends State<DetailScreen> {
                 ),
               ),
             ),
-            _ChromeFade(
-              pull: _pull,
-              // Same height as before, bigger targets: each button spans
-              // its whole share of the bar, and the icon grows into the
-              // padding that used to sit around it.
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: math.max(
-                    0,
-                    MediaQuery.paddingOf(context).bottom - 16,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    _barButton(CupertinoIcons.share, _showShareSheet),
-                    if (widget.onToggleFavorite != null &&
-                        _records[_index].passcodeHash == null)
-                      _barButton(
-                        _records[_index].isFavorite
-                            ? CupertinoIcons.heart_fill
-                            : CupertinoIcons.heart,
-                        _toggleFavorite,
-                      ),
-                    if (widget.onToggleArchive != null &&
-                        _records[_index].passcodeHash == null)
-                      _barButton(
-                        _records[_index].isArchived
-                            ? CupertinoIcons.archivebox_fill
-                            : CupertinoIcons.archivebox,
-                        _toggleArchive,
-                        key: const ValueKey('detailArchiveButton'),
-                        label: _records[_index].isArchived
-                            ? l10n.archiveUndoAction
-                            : l10n.archiveAction,
-                      ),
-                    _barButton(CupertinoIcons.info_circle, _revealInfoPanel),
-                    _barButton(
-                      CupertinoIcons.trash,
-                      _delete,
-                      key: const ValueKey('detailDeleteButton'),
-                      label: widget.deleteLabel ?? l10n.actionDelete,
-                      color: CupertinoColors.systemRed,
-                    ),
-                  ],
+            if (_transcriptOpen && _transcriptPath != null)
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height * 0.45,
+                child: TranscriptSheet(
+                  key: ValueKey('transcript-${_records[_index].localId}'),
+                  localId: _records[_index].localId,
+                  path: _transcriptPath!,
+                  service: _transcripts,
+                  onClose: _closeTranscript,
+                  onInfo: _transcriptToInfo,
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -1203,6 +1282,7 @@ class _MediaPageState extends State<_MediaPage>
     controller
         .initialize()
         .then((_) {
+          if (widget.current) activeVideo.value = controller;
           if (mounted) setState(() {});
         })
         .catchError((Object e) {
@@ -1213,6 +1293,7 @@ class _MediaPageState extends State<_MediaPage>
   @override
   void dispose() {
     _videoWait?.cancel();
+    if (activeVideo.value == _videoController) activeVideo.value = null;
     _videoController?.dispose();
     _settle.dispose();
     _drag.dispose();
@@ -2591,6 +2672,33 @@ class _InfoPanelState extends State<_InfoPanel> {
     return '$m:$s';
   }
 
+  Widget _headerIcon(
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+    Key key, {
+    Color color = CupertinoColors.white,
+  }) => Padding(
+    padding: const EdgeInsets.only(left: 8),
+    child: Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        key: key,
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(
+            color: Color(0xFF2C2C2E),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 19, color: color),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -2625,10 +2733,22 @@ class _InfoPanelState extends State<_InfoPanel> {
               ),
             ),
           ),
-          InlineDateRow(
-            at: record.createdAt,
-            onChanged: _saveDate,
-            loadGuesses: _dateGuesses,
+          Row(
+            children: [
+              Expanded(
+                child: InlineDateRow(
+                  at: record.createdAt,
+                  onChanged: _saveDate,
+                  loadGuesses: _dateGuesses,
+                ),
+              ),
+              _headerIcon(
+                CupertinoIcons.pencil,
+                l10n.detailEditButton,
+                widget.onEdit,
+                const ValueKey('detailEditButton'),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           // A cloud-only photo's one real action, and the first thing in
@@ -2888,29 +3008,6 @@ class _InfoPanelState extends State<_InfoPanel> {
               ],
             ),
           ],
-          const SizedBox(height: 32),
-          SizedBox(
-            width: double.infinity,
-            child: CupertinoButton(
-              key: const ValueKey('detailEditButton'),
-              color: const Color(0xFF2C2C2E),
-              onPressed: widget.onEdit,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    CupertinoIcons.slider_horizontal_3,
-                    color: CupertinoColors.white,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.detailEditButton,
-                    style: const TextStyle(color: CupertinoColors.white),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );

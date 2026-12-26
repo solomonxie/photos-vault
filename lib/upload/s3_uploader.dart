@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../demo/demo_bucket.dart';
 import '../settings/s3_backup_target.dart';
+import 'network_policy.dart';
 import 'signing.dart';
 
 /// Puts one derivative file to one [S3BackupTarget] via a presigned URL,
@@ -36,6 +37,7 @@ class S3Uploader {
         baseDirectory: BaseDirectory.root,
         httpRequestMethod: 'PUT',
         post: 'binary',
+        requiresWiFi: NetworkPolicy.wifiOnly,
       );
       final result = await _downloader.upload(task);
       return result.status == TaskStatus.complete;
@@ -90,6 +92,7 @@ class S3Downloader {
         filename: p.basename(toPath),
         directory: p.dirname(toPath),
         baseDirectory: BaseDirectory.root,
+        requiresWiFi: NetworkPolicy.wifiOnly,
       );
       final result = await _downloader.download(task);
       return switch (result.status) {

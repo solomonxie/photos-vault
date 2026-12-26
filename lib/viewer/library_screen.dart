@@ -65,6 +65,7 @@ import '../upload/bucket_flagged.dart' show BucketFixer;
 import '../upload/bucket_import.dart';
 import '../upload/name_migration.dart';
 import '../upload/original_restore.dart';
+import 'privacy_welcome.dart';
 import '../settings/settings_screen.dart';
 import '../storage/album.dart';
 import '../storage/album_store.dart';
@@ -159,6 +160,7 @@ class LibraryScreen extends StatefulWidget {
     this.travelStore,
     this.placeSearch,
     this.restoreOriginal,
+    this.privacyWelcome = false,
   });
 
   final AssetRecordStore? assetRecordStore;
@@ -220,6 +222,9 @@ class LibraryScreen extends StatefulWidget {
   /// launch work starts (queue resume, then the full scan, faces and the
   /// scheduled sync). Null starts them all at once, as tests expect.
   final Duration? launchSettle;
+
+  /// First-launch privacy sheet; off by default so tests aren't covered.
+  final bool privacyWelcome;
 
   /// Overridable for tests so they never open the real file picker.
   final ManualAddService? manualAddService;
@@ -862,8 +867,17 @@ class LibraryScreenState extends State<LibraryScreen>
     syncQueue.paused.addListener(_updateBackupStatus);
     unawaited(_loadHasBucket());
     _fixQueue.addListener(_onFixQueueChanged);
+    if (widget.privacyWelcome) _welcomed = _welcome();
     _init();
     _screenshotHook();
+  }
+
+  /// Held by the photo permission prompt and the share inbox sheet.
+  Future<void>? _welcomed;
+
+  Future<void> _welcome() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await offerPrivacyWelcome(context, assetRecordStore);
   }
 
   /// Simulator screenshots: `/tmp/pv-screenshot` names the screen; it can't exist on a phone.
@@ -1242,6 +1256,7 @@ class LibraryScreenState extends State<LibraryScreen>
   /// the oldest one that the library no longer has.
   /// Single-flight through [_libraryScanner], as is [_syncPhotoLibrary].
   Future<void> _syncRecentPhotos() async {
+    if (_welcomed != null) await _welcomed;
     final trace = _recentTrace ?? ArrivalLog.shared.start('launch');
     _recentTrace = null;
     trace.mark('started');
@@ -1284,6 +1299,7 @@ class LibraryScreenState extends State<LibraryScreen>
   /// silent on every launch after. Backs up anything newly seen the same
   /// way a manual add is, so granting access alone starts a backup.
   Future<void> _syncPhotoLibrary() async {
+    if (_welcomed != null) await _welcomed;
     try {
       final access = await _photoLibraryService.requestAccess();
       if (access == PhotoLibraryAccess.denied) return;
@@ -2171,6 +2187,7 @@ class LibraryScreenState extends State<LibraryScreen>
   /// hidden album. Batches whose code was typed in the share sheet are
   /// filed quietly; loose ones are offered: a hidden album, or later.
   Future<void> _offerShared() async {
+    if (_welcomed != null) await _welcomed;
     if (_offeringShared || !mounted) return;
     _offeringShared = true;
     try {

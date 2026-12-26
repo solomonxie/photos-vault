@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+
+import '../upload/network_policy.dart';
+
 import 'package:intl/intl.dart';
 
 import 'package:share_plus/share_plus.dart';
@@ -773,6 +776,18 @@ class _SettingsScreenState extends State<SettingsScreen>
               DateTime.now().difference(bucketAt).inDays,
             ),
           ),
+        SettingsGroupRow(
+          key: const ValueKey('settingsWifiOnly'),
+          title: l10n.settingsWifiOnlyRow,
+          subtitle: l10n.settingsWifiOnlyHint,
+          trailing: CupertinoSwitch(
+            value: NetworkPolicy.wifiOnly,
+            onChanged: (value) async {
+              await NetworkPolicy.setWifiOnly(_assetRecordStore, value);
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
         if (_trashBytes > 0)
           SettingsGroupRow(
             key: const ValueKey('settingsEmptyImportTrash'),

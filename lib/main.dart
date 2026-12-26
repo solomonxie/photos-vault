@@ -17,6 +17,7 @@ import 'settings/app_store_region.dart';
 import 'settings/secure_store.dart';
 import 'sync/cloud_sync.dart';
 import 'upload/background_sync.dart';
+import 'upload/network_policy.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +42,9 @@ Future<void> main() async {
       AppStoreRegion.language.value = lang;
     }
   }
-  runApp(const App());
+  NetworkPolicy.install();
+  unawaited(NetworkPolicy.load(AssetRecordStore()).catchError((_) {}));
+  runApp(const App(privacyWelcome: true));
   // Foreground only: background passes read whichever item exists.
   unawaited(const FlutterSecureStore().migrate().catchError((_) => false));
   unawaited(forgetRetiredAiKeys().catchError((_) {}));
@@ -64,6 +67,8 @@ Future<void> backgroundSync() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _ensureTemp();
   await DatabaseHome.prepare();
+  NetworkPolicy.install();
+  await NetworkPolicy.load(AssetRecordStore()).catchError((_) {});
   const channel = MethodChannel('byo.photos/background_sync');
   final sync = BackgroundSync();
   channel.setMethodCallHandler((call) async {

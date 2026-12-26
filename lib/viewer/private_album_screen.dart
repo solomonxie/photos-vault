@@ -19,6 +19,7 @@ import '../upload/pending_deletes.dart';
 import '../vault/album_index.dart';
 import '../vault/bucket.dart';
 import '../vault/cache.dart';
+import '../upload/network_policy.dart';
 import '../vault/gallery.dart';
 import '../vault/hidden_twins.dart';
 import '../main.dart' show screenshotRequest;
@@ -397,7 +398,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     try {
       var sinceReload = 0;
       var fetchedAny = false;
-      while (mounted) {
+      while (mounted && !NetworkPolicy.blocked) {
         final next = _entriesWithoutRows
             .where((e) => !_downloadFailed.contains(e.objectKey))
             .firstOrNull;

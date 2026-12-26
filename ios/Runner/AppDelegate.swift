@@ -30,6 +30,11 @@ import UIKit
       StillVideoChannel.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "TranscriptChannel"
+    ) {
+      TranscriptChannel.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "VoiceClipChannel"
     ) {
       VoiceClipChannel.register(with: registrar)
