@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:photos_vault/l10n/app_localizations.dart';
@@ -1649,6 +1650,40 @@ void main() {
 
       expect(controller.value.getMaxScaleOnAxis(), greaterThan(3.5));
     });
+
+    for (final degrees in [0, 30, 45, 60, 90, 135]) {
+      for (final oneFinger in [false, true]) {
+        testWidgets('a pinch at $degrees degrees zooms, '
+            '${oneFinger ? 'one finger' : 'both fingers'} moving', (
+          tester,
+        ) async {
+          await pumpPair(tester);
+          final viewer = find.byType(InteractiveViewer).first;
+          final controller = tester
+              .widget<InteractiveViewer>(viewer)
+              .transformationController!;
+          final centre = tester.getCenter(viewer);
+          final way = Offset.fromDirection(degrees * math.pi / 180);
+          final a = await tester.startGesture(centre - way * 40, pointer: 1);
+          final b = await tester.startGesture(centre + way * 40, pointer: 2);
+          await tester.pump(const Duration(milliseconds: 16));
+          for (var i = 0; i < 25; i++) {
+            if (!oneFinger) await a.moveBy(way * -5);
+            await b.moveBy(way * 5);
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await a.up();
+          await b.up();
+          await tester.pumpAndSettle();
+
+          expect(controller.value.getMaxScaleOnAxis(), greaterThan(1.5));
+          expect(
+            tester.widget<PageView>(find.byType(PageView)).controller!.page,
+            0,
+          );
+        });
+      }
+    }
 
     testWidgets('and zooming back out hands the page back', (tester) async {
       await pumpPair(tester);

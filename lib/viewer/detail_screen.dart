@@ -225,6 +225,17 @@ class _DetailScreenState extends State<DetailScreen> {
   /// stands down while it is: one drag, one meaning.
   bool _pulling = false;
 
+  /// Two fingers are down: the pager must leave the arena to the pinch, or a
+  /// sideways pinch is taken as a swipe.
+  bool _pinching = false;
+
+  void _onPinchChanged(bool pinching) {
+    // Locking part-way through a swipe would strand the pager between pages.
+    final page = _pageController.hasClients ? _pageController.page : null;
+    if (pinching && page != null && (page - page.round()).abs() > 0.001) return;
+    if (pinching != _pinching) setState(() => _pinching = pinching);
+  }
+
   /// How far that pull has got, 0 to 1 — `null` when there isn't one.
   ///
   /// A notifier rather than state because it changes every frame of the
@@ -791,7 +802,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 // zoomed photo impossible to look around.
                 // A zoomed photo, or one being pulled down, owns every
                 // drag on it: one drag, one meaning.
-                physics: _zoomed || _pulling
+                physics: _zoomed || _pulling || _pinching
                     ? const NeverScrollableScrollPhysics()
                     : null,
                 onPageChanged: (i) => setState(() {
@@ -822,6 +833,7 @@ class _DetailScreenState extends State<DetailScreen> {
                   onRecordChanged: _updateRecord,
                   onEdit: _showEditMenu,
                   scrollController: _scrollControllerFor(_records[i]),
+                  onPinchChanged: _onPinchChanged,
                   onZoomChanged: (zoomed) {
                     if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
                   },
@@ -887,6 +899,7 @@ class _MediaPage extends StatefulWidget {
     required this.onPull,
     required this.onPullMayStart,
     required this.onZoomChanged,
+    required this.onPinchChanged,
     required this.motionPlayback,
     this.current = true,
     this.resolveFile,
@@ -945,6 +958,9 @@ class _MediaPage extends StatefulWidget {
   /// Tells the pager this page is zoomed, so it stops taking the drags that
   /// are meant to move the photo around.
   final ValueChanged<bool> onZoomChanged;
+
+  /// Fires as a second finger lands, and when the last one lifts.
+  final ValueChanged<bool> onPinchChanged;
 
   /// How Live Photos and GIFs behave, shared by every page in the pager
   /// and remembered between launches.
@@ -1049,8 +1065,23 @@ class _MediaPageState extends State<_MediaPage>
 
   double _progressOf(Offset drag) => (drag.dy / _dragVisualRun).clamp(0.0, 1.0);
 
+  /// Two fingers are down — see [_onPointerDown].
+  bool _pinching = false;
+
+  void _setPinching(bool pinching) {
+    if (pinching == _pinching) return;
+    if (pinching && widget.scrollController.hasClients) {
+      // Ends any scroll properly before the physics swap, as the pull does.
+      final position = widget.scrollController.position;
+      position.jumpTo(position.pixels);
+    }
+    setState(() => _pinching = pinching);
+    widget.onPinchChanged(pinching);
+  }
+
   void _onPointerDown(PointerDownEvent event) {
     _pointers++;
+    if (_pointers == 2 && !_dragging) _setPinching(true);
     // A second finger means a pinch — nobody dismisses a photo with two.
     if (_pointers > 1 || _zoomed || !_atTop) {
       _pullOrigin = null;
@@ -1116,6 +1147,7 @@ class _MediaPageState extends State<_MediaPage>
 
   void _onPointerDone(PointerEvent event) {
     if (_pointers > 0) _pointers--;
+    if (_pointers == 0) _setPinching(false);
     _pullOrigin = null;
     // Only the pull itself keeps the grid behind visible past this point.
     if (!_dragging) widget.onPullMayStart(false);
@@ -1655,7 +1687,7 @@ class _MediaPageState extends State<_MediaPage>
         child: LayoutBuilder(
           builder: (context, constraints) => CustomScrollView(
             controller: widget.scrollController,
-            physics: _zoomed || _dragging
+            physics: _zoomed || _dragging || _pinching
                 ? const NeverScrollableScrollPhysics()
                 : const BouncingScrollPhysics(),
             slivers: [
