@@ -19,6 +19,7 @@ AssetEntity _entity(
   int height = 100,
   LatLng? latLng,
   int? modifiedSecond,
+  int subtype = 0,
 }) => AssetEntity(
   id: id,
   typeInt: type.index,
@@ -28,6 +29,7 @@ AssetEntity _entity(
   isFavorite: isFavorite,
   latLng: latLng,
   modifiedDateSecond: modifiedSecond,
+  subtype: subtype,
 );
 
 /// The real service pages the camera roll newest-first; these fakes hand
@@ -179,6 +181,35 @@ void main() {
       expect((await store.getByLocalId('photo:a1'))!.latitude, 48.86);
     },
   );
+
+  test('screenshots and screen recordings are marked, old rows too', () async {
+    final store = FakeAssetRecordStore();
+    await store.upsert(
+      localId: 'photo:old',
+      contentHash: 'old',
+      platform: 'ios',
+      libraryId: 'old',
+    );
+    final service = PhotoLibraryService(
+      store: store,
+      listAssetPage: pagedFrom([
+        _entity('old', subtype: 1 << 2),
+        _entity('new', subtype: 1 << 2 | 1 << 1),
+        _entity('film', type: AssetType.video, subtype: 1 << 19),
+        _entity('live', subtype: 1 << 3),
+      ]),
+    );
+
+    await service.syncAll();
+
+    expect(
+      {
+        for (final r in await store.listAll())
+          if (r.isScreenshot) r.libraryId,
+      },
+      {'old', 'new', 'film'},
+    );
+  });
 
   test(
     'a record re-pointed at an asset while its page was read is not doubled',

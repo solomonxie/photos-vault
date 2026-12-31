@@ -26,6 +26,7 @@ typedef LibraryMetadata = ({
   double? longitude,
   int? width,
   int? height,
+  bool? isScreenshot,
 });
 
 /// A camera-roll asset the scan found untracked, for
@@ -39,6 +40,7 @@ class ScannedAsset {
     this.isVideo = false,
     this.isGif = false,
     this.isLivePhoto = false,
+    this.isScreenshot = false,
     this.isFavorite = false,
     this.latitude,
     this.longitude,
@@ -53,6 +55,7 @@ class ScannedAsset {
   final bool isVideo;
   final bool isGif;
   final bool isLivePhoto;
+  final bool isScreenshot;
   final bool isFavorite;
   final double? latitude;
   final double? longitude;
@@ -118,7 +121,7 @@ class AssetRecordStore {
     final db = await _databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 35,
+        version: 36,
         onCreate: (db, version) async {
           await db.execute(_createTableSql);
           await db.execute(_createLibraryIdIndexSql);
@@ -364,6 +367,26 @@ class AssetRecordStore {
               !(await db.rawQuery('PRAGMA table_info($_table)'))
                   .any((c) => c['name'] == 'owner_id')) {
             await db.execute('ALTER TABLE $_table ADD COLUMN owner_id TEXT');
+          }
+          if (oldVersion < 36 &&
+              !(await db.rawQuery('PRAGMA table_info($_table)'))
+                  .any((c) => c['name'] == 'is_screenshot')) {
+            await db.execute(
+              'ALTER TABLE $_table ADD COLUMN is_screenshot INTEGER NOT NULL '
+              'DEFAULT 0',
+            );
+            // Photos can't be asked about a cloud-only one: the camera
+            // never writes PNG.
+            await db.execute(
+              'UPDATE $_table SET is_screenshot = 1 WHERE local_deleted = 1 '
+              "AND is_video = 0 AND lower(original_key) LIKE '%.png'",
+            );
+            // The rest come from Photos: makes the full pass due.
+            await db.delete(
+              _appStateTable,
+              where: 'key = ?',
+              whereArgs: ['library_full_pass_at'],
+            );
           }
         },
       ),
@@ -773,6 +796,7 @@ class AssetRecordStore {
       is_video INTEGER NOT NULL DEFAULT 0,
       is_live_photo INTEGER NOT NULL DEFAULT 0,
       is_gif INTEGER NOT NULL DEFAULT 0,
+      is_screenshot INTEGER NOT NULL DEFAULT 0,
       thumbnail_status TEXT NOT NULL DEFAULT 'pending',
       thumbnail_key TEXT,
       thumbnail_hash TEXT,
@@ -2519,6 +2543,7 @@ class AssetRecordStore {
     bool isVideo = false,
     bool isLivePhoto = false,
     bool isGif = false,
+    bool isScreenshot = false,
     DateTime? createdAt,
     DateTime? addedAt,
     double? latitude,
@@ -2579,6 +2604,7 @@ class AssetRecordStore {
       'is_video': isVideo ? 1 : 0,
       'is_live_photo': isLivePhoto ? 1 : 0,
       'is_gif': isGif ? 1 : 0,
+      'is_screenshot': isScreenshot ? 1 : 0,
       'library_id': libraryId,
       'latitude': latitude,
       'longitude': longitude,
@@ -2613,6 +2639,7 @@ class AssetRecordStore {
       isVideo: isVideo,
       isLivePhoto: isLivePhoto,
       isGif: isGif,
+      isScreenshot: isScreenshot,
       libraryId: libraryId,
       latitude: latitude,
       longitude: longitude,
@@ -3150,12 +3177,14 @@ class AssetRecordStore {
     double? longitude,
     int? width,
     int? height,
+    bool? isScreenshot,
   }) async {
     final values = <String, Object?>{
       'latitude': ?latitude,
       'longitude': ?longitude,
       'width': ?width,
       'height': ?height,
+      if (isScreenshot != null) 'is_screenshot': isScreenshot ? 1 : 0,
     };
     if (values.isEmpty) return;
     final db = await _open();
@@ -3188,6 +3217,7 @@ class AssetRecordStore {
           'is_video': a.isVideo ? 1 : 0,
           'is_live_photo': a.isLivePhoto ? 1 : 0,
           'is_gif': a.isGif ? 1 : 0,
+          'is_screenshot': a.isScreenshot ? 1 : 0,
           'is_favorite': a.isFavorite ? 1 : 0,
           'library_id': a.libraryId,
           'latitude': a.latitude,
@@ -3230,6 +3260,7 @@ class AssetRecordStore {
           'longitude': ?m.longitude,
           'width': ?m.width,
           'height': ?m.height,
+          if (m.isScreenshot case final on?) 'is_screenshot': on ? 1 : 0,
         };
         if (values.isEmpty) continue;
         batch.update(
@@ -4030,6 +4061,7 @@ class AssetRecordStore {
     'is_video',
     'is_live_photo',
     'is_gif',
+    'is_screenshot',
     'has_edit',
     ..._uploadColumns,
     'is_favorite',
@@ -4238,6 +4270,7 @@ class AssetRecordStore {
         a.isLivePhoto == b.isLivePhoto &&
         a.hasEdit == b.hasEdit &&
         a.isGif == b.isGif &&
+        a.isScreenshot == b.isScreenshot &&
         a.createdAt == b.createdAt &&
         a.addedAt == b.addedAt &&
         a.isFavorite == b.isFavorite &&
@@ -4455,6 +4488,7 @@ class AssetRecordStore {
       isLivePhoto: (row['is_live_photo'] as int? ?? 0) != 0,
       hasEdit: (row['has_edit'] as int? ?? 0) != 0,
       isGif: (row['is_gif'] as int? ?? 0) != 0,
+      isScreenshot: (row['is_screenshot'] as int? ?? 0) != 0,
       createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
       addedAt: switch (row['added_at']) {

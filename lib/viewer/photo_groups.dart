@@ -14,14 +14,14 @@ class PhotoGroup {
 }
 
 const minPhotosInGroup = 3;
-const _maxGapMs = 30 * 60 * 1000;
+const _maxGapMs = 60 * 60 * 1000;
 
 /// Time is all there is to go on when either photo has no place.
 const _maxGapNoPlaceMs = 5 * 60 * 1000;
 const _maxMeters = 150.0;
 
 /// Runs in [records] (sorted by time) where each photo follows the last
-/// closely, within one [dayOf]. One pass over the library: called only
+/// closely, within one [dayOf], screenshots apart from camera shots. One pass over the library: called only
 /// when the grid lays itself out again.
 List<PhotoGroup> findPhotoGroups(
   List<AssetRecord> records,
@@ -42,7 +42,9 @@ List<PhotoGroup> findPhotoGroups(
   for (var i = 1; i < records.length; i++) {
     final previous = records[i - 1];
     final next = records[i];
-    if (!_follows(previous, next, placed) || dayOf(previous) != dayOf(next)) {
+    if (previous.isScreenshot != next.isScreenshot ||
+        !_follows(previous, next, placed) ||
+        dayOf(previous) != dayOf(next)) {
       close(i);
       start = i;
       placed = null;

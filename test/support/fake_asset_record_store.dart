@@ -97,6 +97,7 @@ class FakeAssetRecordStore implements AssetRecordStore {
     String? sourcePath,
     bool isVideo = false,
     bool isGif = false,
+    bool isScreenshot = false,
     bool isLivePhoto = false,
     DateTime? createdAt,
     DateTime? addedAt,
@@ -135,6 +136,7 @@ class FakeAssetRecordStore implements AssetRecordStore {
       sourcePath: sourcePath,
       isVideo: isVideo,
       isGif: isGif,
+      isScreenshot: isScreenshot,
       isLivePhoto: isLivePhoto,
       libraryId: libraryId,
       latitude: latitude,
@@ -758,6 +760,7 @@ class FakeAssetRecordStore implements AssetRecordStore {
         platform: a.platform,
         isVideo: a.isVideo,
         isGif: a.isGif,
+        isScreenshot: a.isScreenshot,
         isLivePhoto: a.isLivePhoto,
         createdAt: a.createdAt,
         latitude: a.latitude,
@@ -788,6 +791,7 @@ class FakeAssetRecordStore implements AssetRecordStore {
         longitude: m.longitude,
         width: m.width,
         height: m.height,
+        isScreenshot: m.isScreenshot,
       );
     }
   }
@@ -935,6 +939,7 @@ class FakeAssetRecordStore implements AssetRecordStore {
     double? longitude,
     int? width,
     int? height,
+    bool? isScreenshot,
   }) async {
     final existing = _records[localId];
     if (existing == null) return;
@@ -954,6 +959,7 @@ class FakeAssetRecordStore implements AssetRecordStore {
       isVideo: existing.isVideo,
       isLivePhoto: existing.isLivePhoto,
       isGif: existing.isGif,
+      isScreenshot: isScreenshot ?? existing.isScreenshot,
       addedAt: existing.addedAt,
       derivatives: existing.derivatives,
       isFavorite: existing.isFavorite,

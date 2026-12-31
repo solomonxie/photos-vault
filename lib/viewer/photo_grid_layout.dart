@@ -235,13 +235,17 @@ class PhotoGridLayout {
   );
 
   /// Whether [next] groups as [previous] did, given [sameShape]: only a
-  /// place that moved could change that.
+  /// place or screenshot mark that changed could change that.
   static bool samePlaces(List<AssetRecord> next, List<AssetRecord> previous) {
     for (var i = 0; i < next.length; i++) {
       final a = next[i];
       final b = previous[i];
       if (identical(a, b)) continue;
-      if (a.latitude != b.latitude || a.longitude != b.longitude) return false;
+      if (a.latitude != b.latitude ||
+          a.longitude != b.longitude ||
+          a.isScreenshot != b.isScreenshot) {
+        return false;
+      }
     }
     return true;
   }

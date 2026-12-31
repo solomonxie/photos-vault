@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:photos_vault/photos/photo_library_service.dart';
 import 'package:photos_vault/storage/asset_record.dart';
 import 'package:photos_vault/storage/asset_record_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -128,6 +129,52 @@ void main() {
       expect(afterTables[table], freshTables[table], reason: table);
     }
     expect(after['rest'], fresh['rest']);
+  });
+
+  test('v35 learns which photos are screenshots: cloud-only PNGs at once, '
+      'the rest from a full pass made due', () async {
+    final path = p.join(dir.path, 'v35.db');
+    AssetRecordStore at() =>
+        AssetRecordStore(databaseFactory: databaseFactoryFfi, path: path);
+    final store = at();
+    for (final (id, key, gone) in [
+      ('cloud', 'originals/IMG_1.PNG', true),
+      ('camera', 'originals/IMG_2.HEIC', true),
+      ('here', 'originals/IMG_3.PNG', false),
+    ]) {
+      await store.upsert(localId: id, contentHash: id, platform: 'ios');
+      await store.updateDerivative(
+        id,
+        DerivativeKind.original,
+        DerivativeState(status: UploadStatus.uploaded, destinationKey: key),
+      );
+      await store.setLocalDeleted(id, gone);
+    }
+    const passAt = PhotoLibraryService.fullPassAtKey;
+    await store.setAppState(passAt, '2026-12-30T00:00:00');
+    await store.close();
+    final raw = await databaseFactoryFfi.openDatabase(path);
+    for (final t in await raw.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger'",
+    )) {
+      await raw.execute('DROP TRIGGER "${t['name']}"');
+    }
+    await raw.execute('ALTER TABLE asset_record DROP COLUMN is_screenshot');
+    await raw.setVersion(35);
+    await raw.close();
+
+    final upgraded = at();
+    expect(
+      [
+        for (final r in await upgraded.listAll())
+          if (r.isScreenshot) r.localId,
+      ],
+      ['cloud'],
+    );
+    expect(await upgraded.getAppState(passAt), isNull);
+    await upgraded.setLibraryMetadata('here', isScreenshot: true);
+    expect((await upgraded.getByLocalId('here'))!.isScreenshot, isTrue);
+    await upgraded.close();
   });
 
   test('v25 gains the change-check table, keeping every row and owing each '

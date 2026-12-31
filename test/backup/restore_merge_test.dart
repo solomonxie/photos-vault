@@ -19,6 +19,7 @@ AssetEntity _entity(String id) => AssetEntity(
   width: 4032,
   height: 3024,
   createDateSecond: 1700000000,
+  subtype: 1 << 2,
 );
 
 void main() {
@@ -67,6 +68,7 @@ void main() {
       createdAt: _entity('X').createDateTime,
       width: 4032,
       height: 3024,
+      isScreenshot: true,
     );
     await old.records.setDescription('photo:X', 'grandma at the lake');
     await old.records.setTags('photo:X', ['lake', 'family']);
@@ -108,6 +110,7 @@ void main() {
     expect(r.description, 'grandma at the lake');
     expect(r.tags.toSet(), {'lake', 'family'});
     expect(r.isFavorite, isTrue);
+    expect(r.isScreenshot, isTrue);
     expect(
       r.stateOf(DerivativeKind.original).status,
       UploadStatus.uploaded,
@@ -115,6 +118,12 @@ void main() {
     );
     expect((await albums.allMemberships())['a1'], ['photo:X']);
   }
+
+  test('a screenshot is still one after a restore, before any scan', () async {
+    final fresh = phone();
+    await fresh.io.import(await backup());
+    expect((await fresh.records.listAll()).single.isScreenshot, isTrue);
+  });
 
   test('an ignored person comes back ignored', () async {
     final people = FakePersonStore();

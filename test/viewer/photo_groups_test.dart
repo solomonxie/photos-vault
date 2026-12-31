@@ -17,6 +17,7 @@ AssetRecord _photo(
   double lon = -125.7,
   String? place,
   DateTime? day,
+  bool screenshot = false,
 }) {
   final at = (day ?? _noon).add(Duration(seconds: (minute * 60).round()));
   return AssetRecord(
@@ -30,6 +31,7 @@ AssetRecord _photo(
     latitude: lat,
     longitude: lat == null ? null : lon,
     location: place,
+    isScreenshot: screenshot,
   );
 }
 
@@ -53,6 +55,24 @@ void main() {
       expect(_found(_beach(4)), [(1, 4)]);
       expect(_found(_beach(2)), isEmpty);
       expect(_found(const []), isEmpty);
+    });
+
+    test('in one place, up to an hour apart', () {
+      List<AssetRecord> every(double minutes) => [
+        for (var i = 0; i < 3; i++) _photo('a$i', i * minutes, lat: 49),
+      ];
+      expect(_found(every(60)), [(0, 3)]);
+      expect(_found(every(61)), isEmpty);
+    });
+
+    test('screenshots stay out of a pile of camera shots', () {
+      expect(
+        _found([
+          for (var i = 0; i < 3; i++) _photo('a$i', i * 1.0),
+          for (var i = 3; i < 6; i++) _photo('s$i', i * 1.0, screenshot: true),
+        ]),
+        [(0, 3), (3, 3)],
+      );
     });
 
     test('a photo taken across town starts another run', () {

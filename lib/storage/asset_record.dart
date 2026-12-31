@@ -83,6 +83,7 @@ class AssetRecord {
     this.isVideo = false,
     this.isGif = false,
     this.isLivePhoto = false,
+    this.isScreenshot = false,
     this.hasEdit = false,
     this.derivatives = const {},
     this.isFavorite = false,
@@ -158,6 +159,9 @@ class AssetRecord {
   /// demand through `photo_manager` (there's no second file of our own).
   /// Always false on Android and for manually-added files.
   final bool isLivePhoto;
+
+  /// A screenshot or screen recording, as PhotoKit marks it.
+  final bool isScreenshot;
 
   /// Edited in Photos: its current look is a render beside the original,
   /// backed up as [DerivativeKind.edited]. Set by the upload that found the
@@ -332,6 +336,7 @@ class AssetRecord {
     double? longitude,
     int? width,
     int? height,
+    bool? isScreenshot,
     String? Function()? libraryId,
   }) => AssetRecord(
     localId: localId,
@@ -348,6 +353,7 @@ class AssetRecord {
     isVideo: isVideo,
     isGif: isGif,
     isLivePhoto: isLivePhoto ?? this.isLivePhoto,
+    isScreenshot: isScreenshot ?? this.isScreenshot,
     hasEdit: hasEdit ?? this.hasEdit,
     derivatives: derivatives ?? this.derivatives,
     isFavorite: isFavorite ?? this.isFavorite,

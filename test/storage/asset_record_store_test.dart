@@ -1132,7 +1132,13 @@ void main() {
       await store.applyScanUpdates(
         favorites: {'photo:a': true},
         metadata: {
-          'photo:b': (latitude: 1.5, longitude: 2.5, width: null, height: null),
+          'photo:b': (
+            latitude: 1.5,
+            longitude: 2.5,
+            width: null,
+            height: null,
+            isScreenshot: null,
+          ),
         },
       );
 

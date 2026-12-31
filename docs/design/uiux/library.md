@@ -46,8 +46,8 @@ People / Places, then More. Opens at the **newest** photo.
 
 ## Groups
 
-3+ photos in a row on one day, each within 30 min and 150 m of the last (5 min
-when a place is missing), show as one tilted pile. Mocks: `../photo-groups/` (G1).
+3+ photos in a row on one day, each within an hour and 150 m of the last (5 min
+when a place is missing), screenshots apart from camera shots, show as one tilted pile. Mocks: `../photo-groups/` (G1).
 
 ```
  closed  ┌──────┐⧉12   tap = open in place · hold = select all of it

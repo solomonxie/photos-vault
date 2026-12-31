@@ -488,6 +488,7 @@ class PhotoLibraryService {
           isVideo: entity.type == AssetType.video,
           isGif: isGifPath(titles[i]),
           isLivePhoto: entity.isLivePhoto,
+          isScreenshot: isScreenshot(entity),
           isFavorite: entity.isFavorite,
           createdAt: entity.createDateTime,
           latitude: latLng?.latitude,
@@ -737,6 +738,7 @@ class PhotoLibraryService {
       isVideo: entity.type == AssetType.video,
       isGif: isGifPath(await _titleOf(entity)),
       isLivePhoto: entity.isLivePhoto,
+      isScreenshot: isScreenshot(entity),
       createdAt: entity.createDateTime,
       libraryId: entity.id,
       latitude: latLng?.latitude,
@@ -801,6 +803,7 @@ class PhotoLibraryService {
       longitude: filled.longitude,
       width: filled.width,
       height: filled.height,
+      isScreenshot: filled.isScreenshot,
     );
     return true;
   }
@@ -817,14 +820,28 @@ class PhotoLibraryService {
     final height = record.height == null && entity.height > 0
         ? entity.height
         : null;
-    if (latLng == null && width == null && height == null) return null;
+    final screenshot = !record.isScreenshot && isScreenshot(entity)
+        ? true
+        : null;
+    if (latLng == null &&
+        width == null &&
+        height == null &&
+        screenshot == null) {
+      return null;
+    }
     return (
       latitude: latLng?.latitude,
       longitude: latLng?.longitude,
       width: width,
       height: height,
+      isScreenshot: screenshot,
     );
   }
+
+  /// `PHAssetMediaSubtype`: photoScreenshot, videoScreenRecording.
+  static bool isScreenshot(AssetEntity entity) =>
+      (Platform.isIOS || Platform.isMacOS) &&
+      entity.subtype & (1 << 2 | 1 << 19) != 0;
 
   /// What the library entry already carries, taken while the scan has it
   /// in hand — it costs nothing here and saves asking the OS again later,
