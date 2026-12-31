@@ -4,6 +4,8 @@ import 'package:photos_vault/l10n/app_localizations.dart';
 import 'package:photos_vault/storage/album.dart';
 import 'package:photos_vault/storage/asset_record.dart';
 import 'package:photos_vault/viewer/album_screen.dart';
+import 'package:photos_vault/viewer/link_text.dart';
+import 'package:photos_vault/viewer/notes_screen.dart';
 import 'package:photos_vault/viewer/search_picker_sheet.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,8 +308,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const ValueKey('hiddenNoteAdd')), findsOneWidget);
+    await tester.tap(find.byType(NoteRow));
+    await tester.pumpAndSettle();
     expect(
-      find.textContaining('example.com', findRichText: true),
+      find.widgetWithText(LinkList, 'https://example.com'),
       findsOneWidget,
     );
   });
