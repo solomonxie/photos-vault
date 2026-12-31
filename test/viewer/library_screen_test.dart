@@ -742,13 +742,19 @@ void main() {
   ) async {
     final targetsStore = BackupTargetsStore(store: FakeSecureStore());
     final recordStore = FakeAssetRecordStore();
-    for (final id in ['manual:one', 'manual:two', 'manual:three']) {
+    for (final (i, id) in [
+      'manual:one',
+      'manual:two',
+      'manual:three',
+    ].indexed) {
       await recordStore.upsert(
         localId: id,
         contentHash: id,
         platform: 'ios',
         sourceType: AssetSourceType.manualFile,
         sourcePath: '/tmp/$id.jpg',
+        // Too far apart to be piled up together.
+        createdAt: DateTime(2026, 9, 12, 10 + i),
       );
     }
 
@@ -792,6 +798,78 @@ void main() {
 
     expect(find.text('3 Selected'), findsOneWidget);
   });
+
+  testWidgets(
+    'a pile, one photo inside another, and a single select together',
+    (tester) async {
+      final targetsStore = BackupTargetsStore(store: FakeSecureStore());
+      final recordStore = FakeAssetRecordStore();
+      Future<void> add(String id, DateTime at) => recordStore.upsert(
+        localId: id,
+        contentHash: id,
+        platform: 'ios',
+        sourceType: AssetSourceType.manualFile,
+        sourcePath: '/tmp/$id.jpg',
+        createdAt: at,
+      );
+      for (var i = 0; i < 4; i++) {
+        await add('manual:a$i', DateTime(2026, 9, 12, 10, i));
+        await add('manual:b$i', DateTime(2026, 9, 12, 14, i));
+      }
+      await add('manual:single', DateTime(2026, 9, 12, 12));
+
+      await tester.pumpWidget(
+        _wrap(
+          LibraryScreen(
+            assetRecordStore: recordStore,
+            thumbnailCache: _noThumbnails(recordStore),
+            syncJobStore: FakeSyncJobStore(),
+            albumStore: FakeAlbumStore(),
+            personStore: FakePersonStore(),
+            backupTargetsStore: targetsStore,
+            backupCoordinator: BackupCoordinator(
+              targetsStore: targetsStore,
+              recordStore: recordStore,
+              s3Uploader: _UnusedS3Uploader(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await showPhotos(tester);
+      Finder pile(String first) => find.byKey(ValueKey('pile:manual:$first'));
+      await tester.longPress(pile('a0'));
+      await tester.pumpAndSettle();
+      expect(find.text('4 Selected'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('manual:single')));
+      await tester.tap(pile('b0'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('manual:b1')));
+      await tester.pumpAndSettle();
+      expect(find.text('6 Selected'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('fold:manual:b0')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 4'), findsOneWidget);
+      expect(find.text('4 of 4'), findsOneWidget);
+      expect(find.text('6 Selected'), findsOneWidget);
+
+      // Sweeping off a selected photo onto a pile lets go of all of it.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('manual:single'))),
+      );
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(8, 0));
+      }
+      await gesture.moveTo(tester.getCenter(pile('b0')));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('4 Selected'), findsOneWidget);
+    },
+  );
 
   testWidgets('a batch edit applies one place to every selected photo', (
     tester,
@@ -1704,13 +1782,14 @@ void main() {
   ) async {
     final targetsStore = BackupTargetsStore(store: FakeSecureStore());
     final recordStore = FakeAssetRecordStore();
-    for (final id in ['one', 'two', 'three']) {
+    for (final (i, id) in ['one', 'two', 'three'].indexed) {
       await recordStore.upsert(
         localId: 'manual:$id',
         contentHash: id,
         platform: 'ios',
         sourceType: AssetSourceType.manualFile,
         sourcePath: '/tmp/$id.jpg',
+        createdAt: DateTime(2026, 9, 12, 10 + i),
       );
     }
 

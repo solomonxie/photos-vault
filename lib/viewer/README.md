@@ -11,6 +11,7 @@ LibraryScreen                                          library_screen.dart
   │     one sliver over a flat row list: PhotoGridSliver  photo_grid_sliver.dart
   │       geometry (sections, offsets, dates)            photo_grid_layout.dart
   │     renders AssetTile + StatusDot per asset          asset_grid.dart
+  │     photos shot together pile up, open in place      photo_groups.dart · photo_pile.dart
   │     right-edge month scrubber: DateScrubber          date_scrubber.dart
   │     tap tile ──► DetailScreen                        detail_screen.dart
   │                    swipe-down-to-dismiss viewer + info panel (below image)

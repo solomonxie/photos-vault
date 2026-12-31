@@ -44,6 +44,21 @@ People / Places, then More. Opens at the **newest** photo.
  └─────────────────────────────────────────┘
 ```
 
+## Groups
+
+3+ photos in a row on one day, each within 30 min and 150 m of the last (5 min
+when a place is missing), show as one tilted pile. Mocks: `../photo-groups/` (G1).
+
+```
+ closed  ┌──────┐⧉12   tap = open in place · hold = select all of it
+         │ pile │      selecting: ◯ = all of it, badge = "3 of 12"
+         └──────┘
+ open    ┌──────┬──────┬──────┐  on a lighter band
+         │ ⤡    │      │      │  first tile = name, time, count; tap = close
+         │ Beach│      │      │  scrolled past it: floating "Close Beach"
+         └──────┴──────┴──────┘
+```
+
 ## States
 
 ```

@@ -2508,5 +2508,12 @@
   "privacyWelcomeButton": "Got it",
   "settingsPrivacyRow": "Privacy",
   "settingsSourceCodeRow": "Source code",
-  "settingsOpenSourceFooter": "Photos Vault is open source."
+  "settingsOpenSourceFooter": "Photos Vault is open source.",
+  "pilePhotos": "{count, plural, one{1 photo} other{{count} photos}}",
+  "@pilePhotos": {"placeholders": {"count": {"type": "int"}}},
+  "pileSelected": "{selected} of {total}",
+  "@pileSelected": {"placeholders": {"selected": {"type": "int"}, "total": {"type": "int"}}},
+  "pileClose": "Close {place}",
+  "@pileClose": {"placeholders": {"place": {"type": "String"}}},
+  "pileCloseUnnamed": "Close Group"
 }

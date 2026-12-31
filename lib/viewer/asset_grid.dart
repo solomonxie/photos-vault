@@ -14,6 +14,7 @@ import '../storage/asset_record.dart';
 import '../upload/cloud_thumbnails.dart';
 import 'photo_grid_layout.dart';
 import 'photo_grid_sliver.dart';
+import 'photo_pile.dart';
 
 /// One long-press context-menu action offered on a grid tile (e.g.
 /// Favorite/Unfavorite, Hide, Delete, Recover) — each screen that shows a
@@ -93,6 +94,9 @@ List<Widget> assetGridSlivers({
 
   /// See [AssetTile.imageFor].
   Widget? Function(AssetRecord)? imageFor,
+
+  /// What piles do when touched; needed when [layout] has any.
+  PhotoGroupHooks? groups,
 }) {
   final l10n = AppLocalizations.of(context)!;
   final grid =
@@ -109,6 +113,62 @@ List<Widget> assetGridSlivers({
   );
   final now = DateTime.now();
   final selected = selection == null ? selectedIds : null;
+
+  final hooks = groups;
+  Widget cellFor(int cell) {
+    final record = grid.records[grid.recordAt(cell)];
+    final group = hooks == null ? null : grid.groupAt(cell);
+    final open = hooks == null ? null : grid.openGroupAt(cell);
+    if (hooks != null && group != null && open != null) {
+      return FoldTile(
+        key: ValueKey('fold:${record.localId}'),
+        records: grid.recordsOf(group).toList(),
+        extent: grid.tileExtent,
+        onTap: () => hooks.onFold(group),
+      );
+    }
+    if (hooks != null && group != null) {
+      return PhotoPile(
+        key: ValueKey('pile:${record.localId}'),
+        records: grid.recordsOf(group).toList(),
+        extent: grid.tileExtent,
+        selection: selection,
+        onOpen: () => hooks.onOpen(group),
+        onHold: hooks.onHold,
+        onToggle: hooks.onToggle,
+        onMissing: onMissing == null ? null : () => onMissing(record),
+        onSelectDragUpdate: onSelectDragUpdate,
+        onSelectDragEnd: onSelectDragEnd,
+      );
+    }
+    final tile = _tileFor(
+      record,
+      extent: grid.tileExtent,
+      page: open == null ? page : groupBandColor,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      actionsFor: actionsFor,
+      selectedIds: selected,
+      selection: selection,
+      markedId: markedId,
+      onMissing: onMissing,
+      onSelectDragUpdate: onSelectDragUpdate,
+      onSelectDragEnd: onSelectDragEnd,
+      imageFor: imageFor,
+    );
+    if (hooks == null || open == null) return tile;
+    final step = grid.tileExtent + grid.spacing;
+    return FlyFromPile(
+      key: ValueKey('fly:${record.localId}'),
+      animate: hooks.justOpened(grid.records[open.group.first].localId),
+      from: Offset(
+        (grid.columnOfCell(open.firstCell) - grid.columnOfCell(cell)) * step,
+        (grid.rowOfCell(open.firstCell) - grid.rowOfCell(cell)) *
+            grid.rowExtent,
+      ),
+      child: tile,
+    );
+  }
 
   return [
     PhotoGridSliver(
@@ -129,32 +189,22 @@ List<Widget> assetGridSlivers({
               right: grid.horizontalPadding,
               bottom: grid.spacing,
             ),
-            child: Row(
-              children: [
-                for (var i = 0; i < grid.crossAxisCount; i++) ...[
-                  if (i > 0) SizedBox(width: grid.spacing),
-                  SizedBox(
-                    width: grid.tileExtent,
-                    child: i < row.recordCount
-                        ? _tileFor(
-                            grid.records[row.firstRecord + i],
-                            extent: grid.tileExtent,
-                            page: page,
-                            onTap: onTap,
-                            onLongPress: onLongPress,
-                            actionsFor: actionsFor,
-                            selectedIds: selected,
-                            selection: selection,
-                            markedId: markedId,
-                            onMissing: onMissing,
-                            onSelectDragUpdate: onSelectDragUpdate,
-                            onSelectDragEnd: onSelectDragEnd,
-                            imageFor: imageFor,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
+            child: _GroupBands(
+              grid: grid,
+              row: row,
+              child: Row(
+                children: [
+                  for (var i = 0; i < grid.crossAxisCount; i++) ...[
+                    if (i > 0) SizedBox(width: grid.spacing),
+                    SizedBox(
+                      width: grid.tileExtent,
+                      child: i < row.cellCount
+                          ? cellFor(row.firstCell + i)
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           );
         },
@@ -174,10 +224,82 @@ List<Widget> assetGridSlivers({
           onSelectDragUpdate,
           onSelectDragEnd,
           imageFor,
+          groups,
         ],
       ),
     ),
   ];
+}
+
+/// The lighter band behind the photos of an open group, running on through
+/// the gaps between its tiles and its rows.
+class _GroupBands extends StatelessWidget {
+  const _GroupBands({
+    required this.grid,
+    required this.row,
+    required this.child,
+  });
+
+  final PhotoGridLayout grid;
+  final PhotoGridRow row;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bands = <RRect>[];
+    final columns = grid.crossAxisCount;
+    final section = grid.sections[row.section];
+    for (var i = 0; i < row.cellCount; i++) {
+      final cell = row.firstCell + i;
+      final open = grid.openGroupAt(cell);
+      if (open == null) continue;
+      bool joins(int other) =>
+          other >= section.firstCell &&
+          other < section.firstCell + section.cellCount &&
+          open.holds(other);
+      final left = i > 0 && joins(cell - 1);
+      final right = i < columns - 1 && joins(cell + 1);
+      final above = joins(cell - columns);
+      final below = joins(cell + columns);
+      Radius corner(bool a, bool b) =>
+          a || b ? Radius.zero : const Radius.circular(12);
+      final x = i * (grid.tileExtent + grid.spacing);
+      final out = grid.spacing / 2;
+      // Neighbours overlap by a point, so no seam shows between them. The
+      // top stops short of the backup line of the row above.
+      bands.add(
+        RRect.fromLTRBAndCorners(
+          x - out,
+          above ? -1 : -3,
+          x + grid.tileExtent + out + (right ? 1 : 0),
+          grid.tileExtent + (below ? grid.spacing : grid.spacing - 2),
+          topLeft: corner(above, left),
+          topRight: corner(above, right),
+          bottomLeft: corner(below, left),
+          bottomRight: corner(below, right),
+        ),
+      );
+    }
+    if (bands.isEmpty) return child;
+    return CustomPaint(painter: _BandPainter(bands), child: child);
+  }
+}
+
+class _BandPainter extends CustomPainter {
+  const _BandPainter(this.bands);
+
+  final List<RRect> bands;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = groupBandColor;
+    for (final band in bands) {
+      canvas.drawRRect(band, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BandPainter old) => !listEquals(old.bands, bands);
 }
 
 /// Rows rebuild only when something they draw from changed. The stock
@@ -891,6 +1013,28 @@ class BackupUnderline extends StatelessWidget {
             : marks.failed.contains(record.localId)
             ? BackupLine.failed
             : BackupLine.of(record),
+      ),
+    );
+  }
+
+  /// One line for a whole pile: how much of it is up, or that some failed.
+  /// Still, whatever is moving: a pile is not a progress bar.
+  static Widget ofGroup(List<AssetRecord> records) {
+    var safe = 0;
+    var failed = false;
+    for (final record in records) {
+      final line = BackupLine.of(record);
+      if (line == BackupLine.safe) safe++;
+      if (line == BackupLine.failed) failed = true;
+    }
+    return CustomPaint(
+      painter: _UnderlinePainter(
+        line: failed
+            ? BackupLine.failed
+            : safe == records.length
+            ? BackupLine.safe
+            : BackupLine.uploading,
+        safeShare: safe / records.length,
       ),
     );
   }

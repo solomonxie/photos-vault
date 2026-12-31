@@ -41,9 +41,9 @@ void main() {
       expect(layout.sections.single.rowCount, 4);
       expect(layout.rowCount, 4);
       expect(layout.rowAt(0).isHeader, isTrue);
-      expect(layout.rowAt(1).recordCount, 3);
-      expect(layout.rowAt(3).recordCount, 1, reason: 'last row is a remainder');
-      expect(layout.rowAt(3).firstRecord, 6);
+      expect(layout.rowAt(1).cellCount, 3);
+      expect(layout.rowAt(3).cellCount, 1, reason: 'last row is a remainder');
+      expect(layout.rowAt(3).firstCell, 6);
     });
 
     test('is empty for no records', () {

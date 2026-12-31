@@ -8,6 +8,8 @@ import '../storage/asset_record.dart';
 import 'asset_grid.dart';
 import 'date_scrubber.dart';
 import 'photo_grid_layout.dart';
+import 'photo_groups.dart';
+import 'photo_pile.dart';
 
 /// A scrolling page built around the photo grid — what every grid screen
 /// (Library, Favorites, Hidden, a person's photos…) actually mounts.
@@ -76,7 +78,22 @@ class AssetGridView extends StatefulWidget {
     this.initialPin,
     this.onPinChanged,
     this.flat = false,
+    this.grouped = false,
+    this.onHoldGroup,
+    this.onToggleGroup,
+    this.floatingInset = 24,
   });
+
+  /// Photos shot together show as one pile that opens in place. Needs
+  /// [selection] rather than [selectedIds] to select.
+  final bool grouped;
+
+  /// Holding a pile, and tapping its circle while selecting: all of it.
+  final void Function(List<AssetRecord>)? onHoldGroup;
+  final void Function(List<AssetRecord>)? onToggleGroup;
+
+  /// Room under the floating Close button.
+  final double floatingInset;
 
   /// One run of tiles, no day headers or scrubber — for an order that isn't
   /// by date, where days would repeat down the page.
@@ -180,9 +197,87 @@ class AssetGridViewState extends State<AssetGridView> {
   bool _userMoved = false;
   ScrollPin? _pendingInitial;
 
+  /// Every photo of the groups spread out: a group stays open while any of
+  /// it is left, whatever is added or deleted.
+  final _openIds = <String>{};
+  bool _groupsToggled = false;
+
+  /// The open group being read whose fold tile has scrolled off the top.
+  final _foldable = ValueNotifier<PhotoGroup?>(null);
+
+  late final _groupHooks = PhotoGroupHooks(
+    onOpen: _openGroup,
+    onFold: _foldGroup,
+    onHold: (records) => widget.onHoldGroup?.call(records),
+    onToggle: (records) => widget.onToggleGroup?.call(records),
+  );
+
+  void _openGroup(PhotoGroup group) {
+    final records = _layout.recordsOf(group);
+    _groupHooks.opened(records.first.localId);
+    setState(() {
+      _openIds.addAll(records.map((r) => r.localId));
+      _groupsToggled = true;
+    });
+  }
+
+  void _foldGroup(PhotoGroup group) {
+    // Nothing above the group moves, so folding from deep inside it only
+    // has to bring the pile back into view.
+    if (_scrollController.hasClients) {
+      final row = _layout.rowOfRecord(group.first);
+      final target =
+          _gridStartOffset +
+          _layout.offsetOfRow(row) -
+          widget.scrubberInsets.top -
+          _layout.headerExtent;
+      if (_scrollController.offset > target) {
+        final position = _scrollController.position;
+        _scrollController.jumpTo(
+          target.clamp(position.minScrollExtent, position.maxScrollExtent),
+        );
+      }
+    }
+    setState(() {
+      _openIds.removeAll(_layout.recordsOf(group).map((r) => r.localId));
+      _groupsToggled = true;
+    });
+  }
+
+  void _findFoldable() {
+    if (!mounted || !_scrollController.hasClients) return;
+    if (_layout.openGroups.isEmpty) {
+      _foldable.value = null;
+      return;
+    }
+    final top =
+        _scrollController.offset - _gridStartOffset + widget.scrubberInsets.top;
+    PhotoGroup? found;
+    for (final open in _layout.openGroups) {
+      final foldTile = _layout.offsetOfRow(_layout.rowOfCell(open.firstCell));
+      final end =
+          _layout.offsetOfRow(_layout.rowOfCell(open.lastCell)) +
+          _layout.rowExtent;
+      if (foldTile + _layout.tileExtent / 2 < top && end > top) {
+        found = open.group;
+      }
+    }
+    _foldable.value = found;
+  }
+
+  PhotoGridLayout _layoutFor(double width) => PhotoGridLayout.of(
+    records: widget.records,
+    width: width,
+    dateOf: widget.flat ? _oneDay : widget.dateOf,
+    headerExtent: widget.flat ? 0 : 44,
+    grouped: widget.grouped,
+    openIds: _openIds,
+  );
+
   @override
   void initState() {
     super.initState();
+    if (widget.grouped) _scrollController.addListener(_findFoldable);
     _pendingInitial = widget.initialPin;
     if (widget.onPinChanged != null) {
       _scrollController.addListener(_schedulePin);
@@ -247,6 +342,7 @@ class AssetGridViewState extends State<AssetGridView> {
   @override
   void dispose() {
     _pinTimer?.cancel();
+    _foldable.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -354,7 +450,7 @@ class AssetGridViewState extends State<AssetGridView> {
     final spec = _layout.rowAt(row);
     final index = spec.isHeader
         ? _layout.sections[spec.section].firstRecord
-        : spec.firstRecord;
+        : _layout.recordAt(spec.firstCell);
     return (
       day: _layout.dateOf(_layout.records[index]),
       within: offset - _layout.offsetOfRow(row),
@@ -455,11 +551,20 @@ class AssetGridViewState extends State<AssetGridView> {
         _laidOutWidth == width &&
         identical(_layout.dateOf, PhotoGridLayout.takenAt) &&
         identical(widget.dateOf, PhotoGridLayout.takenAt) &&
-        PhotoGridLayout.sameShape(widget.records, _laidOut)) {
+        PhotoGridLayout.sameShape(widget.records, _laidOut) &&
+        (!widget.grouped ||
+            PhotoGridLayout.samePlaces(widget.records, _laidOut!))) {
       _layout = _layout.withRecords(widget.records);
       _laidOut = widget.records;
     }
-    if (!identical(_laidOut, widget.records) || _laidOutWidth != width) {
+    final toggled = _groupsToggled;
+    _groupsToggled = false;
+    if (toggled &&
+        identical(_laidOut, widget.records) &&
+        _laidOutWidth == width) {
+      // Opened or folded by hand: the page stays where it is, even at rest.
+      _layout = _layoutFor(width);
+    } else if (!identical(_laidOut, widget.records) || _laidOutWidth != width) {
       // Re-anchor when photos arrive *while the view is still resting on
       // the anchor* — the camera-roll scan lands after the first paint,
       // and nobody resting at home means where it was before the scan.
@@ -473,12 +578,7 @@ class AssetGridViewState extends State<AssetGridView> {
       final pastGrid = wasResting || pinned != null ? null : _pastGridPin();
       final old = _layout;
       final restInRange = wasResting && !restChanged && _restInRange();
-      _layout = PhotoGridLayout.of(
-        records: widget.records,
-        width: width,
-        dateOf: widget.flat ? _oneDay : widget.dateOf,
-        headerExtent: widget.flat ? 0 : 44,
-      );
+      _layout = _layoutFor(width);
       _laidOut = widget.records;
       _laidOutWidth = width;
       // Height, not count: a date edit merging two days, or one photo in
@@ -511,6 +611,9 @@ class AssetGridViewState extends State<AssetGridView> {
       _anchorAfterLayout();
     }
 
+    if (widget.grouped) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _findFoldable());
+    }
     final pin = _pendingInitial;
     if (pin != null &&
         !_userMoved &&
@@ -557,6 +660,7 @@ class AssetGridViewState extends State<AssetGridView> {
                   markedId: widget.markedId,
                   actionsFor: widget.actionsFor,
                   imageFor: widget.imageFor,
+                  groups: widget.grouped ? _groupHooks : null,
                 ),
               if (widget.onAdd != null && !_layout.isEmpty)
                 SliverToBoxAdapter(
@@ -587,6 +691,23 @@ class AssetGridViewState extends State<AssetGridView> {
               controller: _scrollController,
               layout: _layout,
               gridOffset: _gridStartOffset,
+            ),
+          ),
+        if (widget.grouped)
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: widget.floatingInset,
+            child: ValueListenableBuilder(
+              valueListenable: _foldable,
+              builder: (context, group, _) => group == null
+                  ? const SizedBox.shrink()
+                  : Center(
+                      child: CloseGroupButton(
+                        place: groupPlace(_layout.recordsOf(group)),
+                        onPressed: () => _foldGroup(group),
+                      ),
+                    ),
             ),
           ),
       ],

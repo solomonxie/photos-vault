@@ -122,6 +122,7 @@ import 'private_album_gate.dart';
 import 'private_album_screen.dart';
 import 'recently_deleted_screen.dart';
 import 'safety_screen.dart';
+import 'photo_pile.dart';
 import 'person_picker_sheet.dart';
 import 'search_picker_sheet.dart';
 import 'suggestions_screen.dart';
@@ -2860,6 +2861,22 @@ class LibraryScreenState extends State<LibraryScreen>
     _sweepFrom = record;
   }
 
+  /// Holding a pile takes all of it, and a sweep from there keeps it.
+  void _startSelectingGroup(List<AssetRecord> records) {
+    final ids = {for (final r in records) r.localId};
+    setState(() => _selection = ids);
+    _sweep.begin(records.first.localId, base: ids);
+    _sweepFrom = records.first;
+  }
+
+  void _toggleGroup(List<AssetRecord> records) {
+    final ids = {for (final r in records) r.localId};
+    final picked = _selection ?? const <String>{};
+    _select(
+      picked.containsAll(ids) ? picked.difference(ids) : picked.union(ids),
+    );
+  }
+
   final _sweep = SelectSweep<String>();
 
   /// The tile the sweep began on: found again in the grid by its date.
@@ -2868,9 +2885,27 @@ class LibraryScreenState extends State<LibraryScreen>
   void _onSelectDragUpdate(Offset globalPosition) {
     final selection = _selection;
     if (selection == null) return;
-    final record = _recordUnder(globalPosition);
+    final tile = _tileUnder(globalPosition);
+    if (tile == null) return;
+    // Starting on a pile takes all of it, whichever way the sweep goes.
+    if (!_sweep.active && tile is PileOfPhotos) {
+      final ids = {for (final r in tile.records) r.localId};
+      if (!selection.containsAll(ids)) {
+        _sweep.begin(tile.records.first.localId, base: selection.union(ids));
+        _sweepFrom = tile.records.first;
+      }
+    }
+    final record = switch (tile) {
+      final AssetRecord record => record,
+      // The far end of a pile, so a sweep onto it takes all of it.
+      PileOfPhotos(:final records) =>
+        _sweepFrom != null && recordOrder(_sweepFrom!, records.first) > 0
+            ? records.first
+            : records.last,
+      _ => null,
+    };
     if (record == null) return;
-    if (!_sweep.active) _sweepFrom = record;
+    if (!_sweep.active) _sweepFrom ??= record;
     final from = _sweepFrom;
     final grid = _home;
     // The grid is in [recordOrder]: two binary searches, no 40k index.
@@ -2901,11 +2936,12 @@ class LibraryScreenState extends State<LibraryScreen>
   }
 
   /// Which tile is under [globalPosition], asked of the tiles themselves:
-  /// each one carries its record in a `MetaData` (see `AssetTile`), so this
+  /// each one carries its record in a `MetaData` (see `AssetTile`; a pile, all
+  /// of its own), so this
   /// is a hit test rather than arithmetic on the grid's geometry and the
   /// scroll offset — which would have to be kept in step with the layout
   /// and silently wouldn't be.
-  AssetRecord? _recordUnder(Offset globalPosition) {
+  Object? _tileUnder(Offset globalPosition) {
     final view = View.maybeOf(context);
     if (view == null) return null;
     final result = HitTestResult();
@@ -2914,7 +2950,7 @@ class LibraryScreenState extends State<LibraryScreen>
       final target = entry.target;
       if (target is RenderMetaData) {
         final data = target.metaData;
-        if (data is AssetRecord) return data;
+        if (data is AssetRecord || data is PileOfPhotos) return data;
       }
     }
     return null;
@@ -3601,6 +3637,10 @@ class LibraryScreenState extends State<LibraryScreen>
                   onSelectDragUpdate: _onSelectDragUpdate,
                   onSelectDragEnd: _onSelectDragEnd,
                   selection: selection == null ? null : _picked,
+                  grouped: true,
+                  onHoldGroup: _startSelectingGroup,
+                  onToggleGroup: _toggleGroup,
+                  floatingInset: selection == null ? 24 : 132,
                   // Never called: [onLongPress] replaces the menu.
                   actionsFor: _actionsFor,
                   // Only once the database has actually been read. An

@@ -1814,5 +1814,9 @@
   "privacyWelcomeButton": "知道了",
   "settingsPrivacyRow": "隐私",
   "settingsSourceCodeRow": "源代码",
-  "settingsOpenSourceFooter": "Photos Vault 是开源软件。"
+  "settingsOpenSourceFooter": "Photos Vault 是开源软件。",
+  "pilePhotos": "{count} 张照片",
+  "pileSelected": "{selected}/{total}",
+  "pileClose": "收起“{place}”",
+  "pileCloseUnnamed": "收起这组照片"
 }
