@@ -6,6 +6,8 @@ import 'package:photos_vault/photos/library_custody.dart';
 import 'package:photos_vault/storage/asset_record.dart';
 import 'package:photos_vault/storage/passcode_hash.dart';
 import 'package:photos_vault/viewer/asset_grid.dart';
+import 'package:photos_vault/viewer/asset_grid_view.dart';
+import 'package:photos_vault/viewer/play_screen.dart';
 import 'package:photos_vault/viewer/private_album_screen.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +140,57 @@ void main() {
 
     expect(find.byKey(const ValueKey('manual:in')), findsOneWidget);
     expect(find.byKey(const ValueKey('manual:out')), findsNothing);
+  });
+
+  testWidgets('Randomize shuffles the grid, and Slides plays that order', (
+    tester,
+  ) async {
+    final assetStore = FakeAssetRecordStore();
+    for (var i = 0; i < 40; i++) {
+      await assetStore.upsert(
+        localId: 'manual:$i',
+        contentHash: '$i',
+        platform: 'ios',
+        sourceType: AssetSourceType.manualFile,
+        sourcePath: '/tmp/none$i.jpg',
+        isVideo: i == 7,
+        createdAt: DateTime(2026, 1, 1, 0, i),
+        passcodeHash: _hash,
+      );
+    }
+    await tester.pumpWidget(
+      _wrap(
+        PrivateAlbumScreen(passcodeHash: _hash, assetRecordStore: assetStore),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<String> order() => [
+      for (final r
+          in tester.widget<AssetGridView>(find.byType(AssetGridView)).records)
+        r.localId,
+    ];
+    final dated = order();
+
+    await _openAlbumMenu(tester);
+    await tester.tap(find.byKey(const ValueKey('hiddenRandomize')));
+    await tester.pumpAndSettle();
+    final shuffled = order();
+    expect(shuffled, isNot(dated));
+    expect(shuffled.toSet(), dated.toSet());
+    expect(find.textContaining('Random order'), findsOneWidget);
+
+    await _openAlbumMenu(tester);
+    await tester.tap(find.byKey(const ValueKey('hiddenSlides')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      tester
+          .widget<PlayScreen>(find.byType(PlayScreen, skipOffstage: false))
+          .records
+          .map((r) => r.localId),
+      shuffled.where((id) => id != 'manual:7'),
+    );
+    await tester.pumpAndSettle();
   });
 
   testWidgets('shows the empty state when nothing has this passcode hash yet', (

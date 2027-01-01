@@ -49,6 +49,7 @@ import 'detail_screen.dart';
 import 'resize_photos.dart';
 import 'select_all.dart';
 import 'select_sweep.dart';
+import 'play_screen.dart';
 import 'person_picker_sheet.dart';
 import 'private_album_gate.dart';
 import 'tap_to_top_bar.dart';
@@ -75,8 +76,6 @@ typedef LeftoverCarrier = Future<int> Function(
 /// "..." menu offers adding from the full library and clearing the group
 /// (every member's `passcodeHash` back to `null` — nothing is destroyed).
 /// See DESIGN.md.
-enum _AlbumSort { date, size, random }
-
 class PrivateAlbumScreen extends StatefulWidget {
   const PrivateAlbumScreen({
     super.key,
@@ -809,13 +808,11 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
         identical(was.$2, from.$2) &&
         identical(was.$3, from.$3) &&
         identical(was.$4, from.$4) &&
-        _gridSort == _sort &&
-        _gridSizeEpoch == _sizeEpoch) {
+        _gridShuffle == _shuffle) {
       return _grid;
     }
     final entries = _entriesWithoutRows;
-    _gridSort = _sort;
-    _gridSizeEpoch = _sizeEpoch;
+    _gridShuffle = _shuffle;
     _standIns = {for (final e in entries) _standInId(e.objectKey): e};
     _gridFrom = from;
     return _grid = _ordered(
@@ -826,57 +823,35 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     );
   }
 
-  _AlbumSort _sort = _AlbumSort.date;
-  _AlbumSort? _gridSort;
-  int _sizeEpoch = 0;
-  int? _gridSizeEpoch;
+  /// The seed of the order [_randomize] chose; null is by date. Not kept:
+  /// the album opens by date every time.
+  int? _shuffle;
+  int? _gridShuffle;
 
-  /// [dated] is oldest-first. Size is smallest first, so the largest rest
-  /// at the bottom where the grid opens (bucket-only photos have no size
-  /// and come first); random reshuffles each time it is chosen.
-  List<AssetRecord> _ordered(List<AssetRecord> dated) {
-    switch (_sort) {
-      case _AlbumSort.date:
-        return dated;
-      case _AlbumSort.size:
-        int sizeOf(AssetRecord r) => _sizes[r.sourcePath] ?? 0;
-        return [...dated]..sort((a, b) => sizeOf(a).compareTo(sizeOf(b)));
-      case _AlbumSort.random:
-        return [...dated]..shuffle(Random(_shuffleSeed));
-    }
-  }
+  /// [dated] is oldest-first.
+  List<AssetRecord> _ordered(List<AssetRecord> dated) => switch (_shuffle) {
+    final seed? => [...dated]..shuffle(Random(seed)),
+    _ => dated,
+  };
 
-  int _shuffleSeed = 0;
+  void _randomize() =>
+      setState(() => _shuffle = DateTime.now().microsecondsSinceEpoch);
 
-  Future<void> _chooseSort() async {
-    final l10n = AppLocalizations.of(context)!;
-    final chosen = await showCupertinoModalPopup<_AlbumSort>(
-      context: context,
-      builder: (sheetContext) {
-        Widget option(_AlbumSort sort, String label) =>
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.of(sheetContext).pop(sort),
-              child: Text(_sort == sort ? '✓ $label' : label),
-            );
-        return CupertinoActionSheet(
-          actions: [
-            option(_AlbumSort.date, l10n.privateAlbumSortDate),
-            option(_AlbumSort.size, l10n.privateAlbumSortSize),
-            option(_AlbumSort.random, l10n.privateAlbumSortRandom),
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(sheetContext).pop(),
-            child: Text(l10n.actionCancel),
-          ),
-        );
-      },
-    );
-    if (chosen == null || !mounted) return;
-    setState(() {
-      _sort = chosen;
-      _shuffleSeed = DateTime.now().microsecondsSinceEpoch;
-    });
-  }
+  /// What can play: a video has no length a slideshow could give it, and a
+  /// bucket-only photo isn't here to be shown.
+  List<AssetRecord> get _playable => [
+    for (final r in _gridRecords)
+      if (!r.isVideo && !r.localDeleted && r.sourcePath != null) r,
+  ];
+
+  /// In the order of the grid, from its top.
+  void _playSlides() => Navigator.of(context).push(
+    CupertinoPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) =>
+          PlayScreen(records: _playable, store: widget.assetRecordStore),
+    ),
+  );
 
   (List<AssetRecord>, List<IndexEntry>, Set<String>, Set<String>)? _gridFrom;
   List<AssetRecord> _grid = const [];
@@ -1162,7 +1137,6 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     if (!mounted || !identical(records, _records)) return;
     setState(() {
       _totalBytes = sizes.fold(0, (a, b) => a + b);
-      _sizeEpoch++;
     });
   }
 
@@ -1866,32 +1840,58 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
   Future<void> _showAlbumMenu() async {
     final l10n = AppLocalizations.of(context)!;
     final keys = widget.vaultKeys;
+    final playable = _playable.isNotEmpty;
     await showCupertinoModalPopup<void>(
       context: context,
       builder: (sheetContext) => CupertinoActionSheet(
         // Which passphrases this phone can still derive, and their hints.
         // A line of context rather than a section of the page: it is only
         // ever read when deciding whether to add another one.
-        message: _passphrases.isEmpty
+        message: _passphrases.isEmpty && _gridRecords.isEmpty
             ? null
-            : Text(
-                [
-                  for (final entry in _passphrases)
-                    '${entry.id == widget.albumKeys?.entry.id ? l10n.vaultPassphraseInUse : l10n.vaultPassphraseAdded}'
-                        ' · '
-                        '${entry.hint.isEmpty ? l10n.vaultPassphraseNoHint : l10n.vaultPassphraseHint(entry.hint)}',
-                ].join('\n'),
-                style: const TextStyle(fontSize: 13),
+            : Column(
+                children: [
+                  if (_passphrases.isNotEmpty)
+                    Text(
+                      [
+                        for (final entry in _passphrases)
+                          '${entry.id == widget.albumKeys?.entry.id ? l10n.vaultPassphraseInUse : l10n.vaultPassphraseAdded}'
+                              ' · '
+                              '${entry.hint.isEmpty ? l10n.vaultPassphraseNoHint : l10n.vaultPassphraseHint(entry.hint)}',
+                      ].join('\n'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  if (_passphrases.isNotEmpty && _gridRecords.isNotEmpty)
+                    const SizedBox(height: 12),
+                  if (_gridRecords.isNotEmpty)
+                    Row(
+                      children: [
+                        _MenuButton(
+                          key: const ValueKey('hiddenSlides'),
+                          icon: CupertinoIcons.play_fill,
+                          label: l10n.privateAlbumSlides,
+                          onPressed: playable
+                              ? () {
+                                  Navigator.of(sheetContext).pop();
+                                  _playSlides();
+                                }
+                              : null,
+                        ),
+                        const SizedBox(width: 10),
+                        _MenuButton(
+                          key: const ValueKey('hiddenRandomize'),
+                          icon: CupertinoIcons.shuffle,
+                          label: l10n.privateAlbumRandomize,
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _randomize();
+                          },
+                        ),
+                      ],
+                    ),
+                ],
               ),
         actions: [
-          if (_records.isNotEmpty)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                _chooseSort();
-              },
-              child: Text(l10n.privateAlbumSort),
-            ),
           if (keys != null) ...[
             CupertinoActionSheetAction(
               onPressed: () {
@@ -2238,7 +2238,8 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
                       else
                         Text(
                           '${l10n.privateAlbumItemCount(_gridRecords.length)}'
-                          ' · ${_formatSize(_totalBytes + _localBytes)}',
+                          ' · ${_formatSize(_totalBytes + _localBytes)}'
+                          '${_shuffle == null ? '' : ' · ${l10n.privateAlbumRandomOrder}'}',
                           style: const TextStyle(
                             color: CupertinoColors.systemGrey,
                           ),
@@ -2272,7 +2273,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
                   child: AssetGridView(
                     key: _gridKey,
                     records: _gridRecords,
-                    flat: _sort != _AlbumSort.date,
+                    flat: _shuffle != null,
                     imageFor: _imageFor,
                     onTap: _open,
                     selectedIds: _selecting ? _selectedIds : null,
@@ -2384,4 +2385,51 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       ),
     );
   }
+}
+
+/// One of the two things done often, above the album's settings.
+class _MenuButton extends StatelessWidget {
+  const _MenuButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: CupertinoButton(
+      color: const Color(0xFF48484A),
+      borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+      onPressed: onPressed,
+      child: Column(
+        children: [
+          Icon(
+            icon,
+            size: 24,
+            color: onPressed == null
+                ? CupertinoColors.systemGrey
+                : CupertinoColors.activeBlue,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              color: onPressed == null
+                  ? CupertinoColors.systemGrey
+                  : CupertinoColors.activeBlue,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

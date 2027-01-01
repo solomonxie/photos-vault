@@ -207,6 +207,17 @@ second verb.
  [ Free Up 3 ]        [[ Download 1 ]]
 ```
 
+```
+ ⋯ ▸ ┌─────────────┬─────────────┐
+     │  ▶ Slides   │ ⤨ Randomize │   Slides: the grid's order from its top,
+     └─────────────┴─────────────┘   stills on this phone only
+       Add a passphrase · Find Hidden Photos in Bucket
+       Forget on This Phone ! · Delete Hidden Album !
+```
+
+Randomize shuffles again each time, adds "Random order" to the count line,
+and is forgotten when the album closes: it always opens by date.
+
 - **Two verbs, both always shown, each dead when it would do nothing.** A
   mixed selection is the normal case, and a bar whose buttons appear and
   vanish as tiles are tapped is harder to aim at than one whose buttons grey

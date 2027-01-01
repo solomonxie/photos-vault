@@ -813,10 +813,9 @@
     }
   },
   "privateAlbumDeleteAlbum": "Delete Hidden Album",
-  "privateAlbumSort": "Sort By",
-  "privateAlbumSortDate": "Date",
-  "privateAlbumSortSize": "Size",
-  "privateAlbumSortRandom": "Random",
+  "privateAlbumRandomize": "Randomize",
+  "privateAlbumSlides": "Slides",
+  "privateAlbumRandomOrder": "Random order",
   "privateAlbumDeleteConfirmTitle": "Delete the Hidden album?",
   "privateAlbumDeleteConfirmBody": "Your photos go back to your library. Nothing is deleted.",
   "privateAlbumPickerMoveTitle": "Hide Photos",
