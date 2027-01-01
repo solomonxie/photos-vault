@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:photos_vault/l10n/app_localizations.dart';
 import 'package:photos_vault/storage/note.dart';
 import 'package:photos_vault/viewer/album_notes.dart';
-import 'package:photos_vault/viewer/notes_screen.dart';
 
 class _Book implements NoteBook {
   _Book(int count) {
@@ -56,75 +55,50 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final seeAll = find.byKey(const ValueKey('notesSeeAll'));
-
-  testWidgets('three or fewer are all there; more leave a way to the rest', (
+  testWidgets('recent months are open and older ones open in place', (
     tester,
   ) async {
-    await pump(tester, _Book(3));
-    expect(find.byType(NoteRow), findsNWidgets(3));
-    expect(seeAll, findsNothing);
+    // Three a month, back from Dec 28, 2020.
+    await pump(tester, _Book(24));
+    expect(find.text('December 2020'), findsOneWidget);
+    expect(find.text('November 2020'), findsOneWidget);
+    expect(find.text('Earlier in 2020'), findsOneWidget);
+    // Opened until eight or more show.
+    expect(find.byType(NoteCard), findsNWidgets(9));
 
-    await tester.pumpWidget(const SizedBox());
-    await pump(tester, _Book(8));
-    expect(find.byType(NoteRow), findsNWidgets(3));
-    expect(find.text('See All 8 Notes'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('noteMonth:2020-12')));
+    await tester.pump();
+    expect(find.byType(NoteCard), findsNWidgets(6));
 
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-    expect(find.byType(NoteRow), findsNWidgets(8));
-    expect(find.text('DECEMBER 2020'), findsOneWidget);
-    expect(find.text('NOVEMBER 2020'), findsOneWidget);
+    final september = find.byKey(const ValueKey('noteMonth:2020-9'));
+    await tester.ensureVisible(september);
+    await tester.tap(september);
+    await tester.pump();
+    expect(find.byType(NoteCard).evaluate().length, greaterThan(6));
   });
 
-  testWidgets('search reads the whole note', (tester) async {
-    await pump(tester, _Book(8));
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
+  testWidgets('a few notes need no search', (tester) async {
+    await pump(tester, _Book(3));
+    expect(find.byType(NoteCard), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('notesSearch')), findsNothing);
+  });
+
+  testWidgets('search reads whole notes, in folded months too', (tester) async {
+    await pump(tester, _Book(24));
     final field = find.byKey(const ValueKey('notesSearch'));
-    await tester.enterText(field, 'BODY 6');
+    await tester.enterText(field, 'BODY 20');
     await tester.pump();
-    expect(find.byType(NoteRow), findsOneWidget);
-    expect(find.text('Note 6'), findsOneWidget);
+    expect(find.byType(NoteCard), findsOneWidget);
     await tester.enterText(field, 'nowhere');
     await tester.pump();
     expect(find.text('No matching notes.'), findsOneWidget);
   });
 
-  testWidgets('a swipe deletes only once confirmed, and the album follows', (
-    tester,
-  ) async {
-    final book = _Book(8);
-    await pump(tester, book);
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-    Future<void> swipe(String answer) async {
-      await tester.drag(find.text('Note 1'), const Offset(-350, 0));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(answer));
-      await tester.pumpAndSettle();
-    }
-
-    await swipe('Cancel');
-    expect(book.notes, hasLength(8));
-    await swipe('Delete');
-    expect(book.notes, hasLength(7));
-    expect(find.text('Note 1'), findsNothing);
-
-    Navigator.of(tester.element(find.byType(NotesScreen))).pop();
-    await tester.pumpAndSettle();
-    expect(find.text('See All 7 Notes'), findsOneWidget);
-    expect(find.text('Note 1'), findsNothing);
-  });
-
   testWidgets('an old note edited comes to the top; a long one fits', (
     tester,
   ) async {
-    final book = _Book(8);
-    await pump(tester, book);
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Note 5'));
+    await pump(tester, _Book(8));
+    await tester.tap(find.textContaining('Note 5'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('hiddenNoteField')),
@@ -135,20 +109,33 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<NoteRow>(find.byType(NoteRow).first).note.text,
+      tester.widget<NoteCard>(find.byType(NoteCard).first).note.text,
       startsWith('Longest'),
     );
   });
 
-  test('a title is the first line, or as many words of it as fit', () {
-    expect(splitNote('Ring\n\nbought  here\nkeep'), (
-      'Ring',
-      'bought here keep',
-    ));
-    expect(splitNote('Locker 217'), ('Locker 217', ''));
-    final (title, rest) = splitNote('one two three four five six ' * 4);
-    expect(title.length, lessThanOrEqualTo(41));
-    expect('${title.replaceAll('…', '')} $rest', startsWith('one two three'));
-    expect(splitNote('字' * 60).$1, '${'字' * 40}…');
+  test('past four months, notes are grouped by year', () {
+    final groups = groupNotes(
+      [
+        for (var i = 0; i < 20; i++)
+          Note(
+            id: '$i',
+            text: '$i',
+            createdAt: DateTime(2026, 8 - i, 5),
+            updatedAt: DateTime(2026, 8 - i, 5),
+          ),
+      ],
+      now: DateTime(2026, 9),
+      earlierIn: (y) => 'Earlier in $y',
+    );
+    expect(groups.map((g) => g.label), [
+      'August',
+      'July',
+      'June',
+      'May',
+      'Earlier in 2026',
+      '2025',
+    ]);
+    expect(groups.expand((g) => g.notes), hasLength(20));
   });
 }

@@ -5,7 +5,7 @@ import 'package:photos_vault/storage/album.dart';
 import 'package:photos_vault/storage/asset_record.dart';
 import 'package:photos_vault/viewer/album_screen.dart';
 import 'package:photos_vault/viewer/link_text.dart';
-import 'package:photos_vault/viewer/notes_screen.dart';
+import 'package:photos_vault/viewer/album_notes.dart';
 import 'package:photos_vault/viewer/search_picker_sheet.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -308,7 +308,12 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const ValueKey('hiddenNoteAdd')), findsOneWidget);
-    await tester.tap(find.byType(NoteRow));
+    await tester.ensureVisible(find.byType(NoteCard));
+    await tester.pumpAndSettle();
+    // Beside the link, which would open the browser.
+    await tester.tapAt(
+      tester.getBottomLeft(find.byType(NoteCard)) + const Offset(20, -24),
+    );
     await tester.pumpAndSettle();
     expect(
       find.widgetWithText(LinkList, 'https://example.com'),
