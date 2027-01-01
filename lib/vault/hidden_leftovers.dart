@@ -7,6 +7,7 @@ import '../upload/pending_deletes.dart';
 import 'album_index.dart';
 import 'cipher.dart';
 import 'hidden_bucket_scan.dart';
+import 'hidden_transition.dart' show adoptedCarrierKeys;
 import 'keys.dart';
 import 'object_key.dart';
 import 'retired_carriers.dart';
@@ -55,7 +56,11 @@ class HiddenLeftovers {
       for (final t in await PendingDeletes(store: store).pending())
         ?_relative(t.objectKey),
     ];
-    final retired = await RetiredCarriers(store).all();
+    final retired = {
+      ...await RetiredCarriers(store).all(),
+      for (final id in await store.adoptedIdsOutside(tag))
+        ...adoptedCarrierKeys(id).map(carrierIdentity),
+    };
     final index = await _readIndex();
     final listed = [
       for (final o in await store.listBucketObjects())

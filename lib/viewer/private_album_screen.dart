@@ -41,7 +41,6 @@ import '../vault/keys.dart';
 import '../vault/owner_folder.dart';
 import '../vault/passcode_tags.dart';
 import '../vault/store.dart';
-import '../vault/photo_screen.dart';
 import 'asset_grid.dart';
 import 'back_swipe_edge.dart';
 import 'asset_grid_view.dart';
@@ -372,44 +371,87 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     await _reloadHoldings();
     unawaited(_combineTwins(entries));
     unawaited(_combineByContent(gallery));
-    unawaited(
-      gallery
-          .prefetchThumbnails(entries)
-          .then((_) => _combineByContent(gallery)),
-    );
+    unawaited(gallery.prefetchThumbnails(entries));
     // Filed while there was no bucket: offered up now one may exist.
     unawaited(gallery.sendUnsent(entries));
-    unawaited(_bringBackFiled());
+    unawaited(_bringBackFiled().then((_) => _mergeHeldTwice()));
     unawaited(_downloadAllSlowly());
   }
 
   bool _downloading = false;
   final _downloadFailed = <String>{};
 
+  /// [entry] as an ordinary row, or null: one photo that throws must not
+  /// stop the ones after it.
+  Future<AssetRecord?> _adopt(
+    AlbumKeys keys,
+    IndexEntry entry, {
+    bool download = false,
+  }) async {
+    try {
+      return await _filed.adopt(
+        keys,
+        widget.passcodeHash,
+        entry,
+        download: download,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// First those taken at the instant of a photo already here: likely the
+  /// same one shown twice, which only its bytes can settle. Then newest
+  /// first, as the grid opens on the newest.
+  IndexEntry? get _nextToDownload {
+    final held = {for (final r in _records) r.createdAt.millisecondsSinceEpoch};
+    IndexEntry? next;
+    var nextTwin = false;
+    for (final e in _entriesWithoutRows) {
+      if (_downloadFailed.contains(e.objectKey)) continue;
+      final twin = held.contains(e.takenAt.millisecondsSinceEpoch);
+      if (next == null ||
+          twin && !nextTwin ||
+          twin == nextTwin && e.takenAt.isAfter(next.takenAt)) {
+        next = e;
+        nextTwin = twin;
+      }
+    }
+    return next;
+  }
+
   /// Every photo only the bucket has, brought down to this phone one at a
   /// time with a pause between, for as long as the album is open. Best
   /// effort and deliberately slow: the transfer is native and the
   /// decrypt and hash run off the UI isolate, so the pause is what keeps
-  /// the grid smooth. A failed one is not retried this visit.
+  /// the grid smooth. Off Wi-Fi it waits rather than ends. A failed one is
+  /// not retried this visit.
   Future<void> _downloadAllSlowly() async {
     final keys = widget.albumKeys;
     if (keys == null || _downloading) return;
     _downloading = true;
+    downloadMarks.value = DownloadMarks(
+      failed: {for (final key in _downloadFailed) _standInId(key)},
+    );
     try {
+      // What is already here is told apart first, so it is not fetched.
+      final gallery = _gallery;
+      if (gallery != null) {
+        _markDownload(waiting: _nextToDownload != null);
+        await _combineByContent(gallery, read: true);
+      }
       var sinceReload = 0;
       var fetchedAny = false;
-      while (mounted && !NetworkPolicy.blocked) {
-        final next = _entriesWithoutRows
-            .where((e) => !_downloadFailed.contains(e.objectKey))
-            .firstOrNull;
+      while (mounted) {
+        final next = _nextToDownload;
         if (next == null) break;
-        _markDownload(active: _standInId(next.objectKey));
-        final record = await _filed.adopt(
-          keys,
-          widget.passcodeHash,
-          next,
-          download: true,
-        );
+        if (NetworkPolicy.blocked) {
+          _markDownload(waiting: true);
+          await Future<void>.delayed(const Duration(seconds: 5));
+          continue;
+        }
+        _markDownload(active: _standInId(next.objectKey), waiting: true);
+        final record = await _adopt(keys, next, download: true);
         if (record != null) {
           fetchedAny = true;
           if (_entriesWithoutRows.any((e) => e.objectKey == next.objectKey)) {
@@ -417,9 +459,17 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
             _downloadFailed.add(next.objectKey);
             await _reloadSuperseded();
           }
+          // Another cloud copy of the one just brought down.
+          if (gallery != null) {
+            await _joinTwins(
+              gallery,
+              HiddenContentTwins(widget.assetRecordStore, keys.carrier),
+              rows: [record],
+            );
+          }
         } else {
           _downloadFailed.add(next.objectKey);
-          _markDownload(failed: _standInId(next.objectKey));
+          _markDownload(failed: _standInId(next.objectKey), waiting: true);
           if (fetchedAny) await _dropIfGone(next);
         }
         if (!mounted) return;
@@ -442,11 +492,12 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     }
   }
 
-  void _markDownload({String? active, String? failed}) {
+  void _markDownload({String? active, String? failed, bool waiting = false}) {
     final now = downloadMarks.value;
     downloadMarks.value = DownloadMarks(
       active: active,
       failed: {...now.failed, ?failed},
+      waiting: waiting,
     );
   }
 
@@ -469,27 +520,78 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
 
   static const _tagsKey = 'hidden_content_tags_v1';
 
-  /// Cloud-only photos whose carrier's content tag matches a held row's
-  /// own file are that photo: joined, not shown twice. Tags are kept so a
-  /// later visit needs no read.
-  Future<void> _combineByContent(VaultGallery gallery) async {
+  /// What is known of each carrier's content, by [carrierIdentity].
+  Map<String, String> _tags = const {};
+
+  bool _untold(VaultGallery gallery, IndexEntry e) {
+    final id = carrierIdentity(e.objectKey);
+    return (gallery.contentTags[id] ?? _tags[id] ?? '').isEmpty;
+  }
+
+  /// Cloud-only photos whose carrier holds the very photo of a row here are
+  /// that photo: joined, not shown twice. What is learned is kept so a later
+  /// visit needs no read. [read] asks the bucket for those not known yet,
+  /// a few at a time, each lot kept and shown before the next: closing the
+  /// album part-way loses nothing.
+  Future<void> _combineByContent(
+    VaultGallery gallery, {
+    bool read = false,
+  }) async {
     final keys = widget.albumKeys;
     if (keys == null) return;
     try {
       final store = widget.assetRecordStore;
       final raw = await store.getAppState(_tagsKey);
-      final tags = <String, String>{
+      _tags = {
         if (raw != null) ...(jsonDecode(raw) as Map).cast<String, String>(),
-        ...gallery.contentTags,
+        ..._tags,
       };
-      if (tags.isEmpty || !mounted) return;
-      await store.setAppState(_tagsKey, jsonEncode(tags));
-      final joined = await HiddenContentTwins(store, keys.carrier).combine(
-        await store.forPasscodeHash(widget.passcodeHash),
-        _entriesWithoutRows,
-        tags,
-      );
-      if (joined == 0 || !mounted) return;
+      final twins = HiddenContentTwins(store, keys.carrier);
+      await _joinTwins(gallery, twins);
+      if (!read) return;
+      final todo = [
+        for (final e in _entriesWithoutRows)
+          if (_untold(gallery, e)) e,
+      ];
+      for (var i = 0; i < todo.length; i += 24) {
+        if (!mounted || NetworkPolicy.blocked) return;
+        final lot = todo.skip(i).take(24).toList();
+        await gallery.readContentTags(lot);
+        await _joinTwins(gallery, twins, among: lot);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _joinTwins(
+    VaultGallery gallery,
+    HiddenContentTwins twins, {
+    List<IndexEntry>? among,
+    List<AssetRecord>? rows,
+  }) async {
+    final store = widget.assetRecordStore;
+    final before = _tags.length;
+    _tags = {..._tags, ...gallery.contentTags};
+    if (_tags.isEmpty) return;
+    if (_tags.length != before || among != null) {
+      await store.setAppState(_tagsKey, jsonEncode(_tags));
+    }
+    if (!mounted) return;
+    final joined = await twins.combine(
+      rows ?? await store.forPasscodeHash(widget.passcodeHash),
+      among ?? _entriesWithoutRows,
+      _tags,
+    );
+    if (joined == 0 || !mounted) return;
+    await _reloadSuperseded();
+    await _reload();
+    await _reloadHoldings();
+  }
+
+  /// Rows earlier builds made for photos already here ([FiledPhotos]).
+  Future<void> _mergeHeldTwice() async {
+    try {
+      if (await _filed.mergeHeldTwice(widget.passcodeHash) == 0) return;
+      if (!mounted) return;
       await _reloadSuperseded();
       await _reload();
       await _reloadHoldings();
@@ -636,7 +738,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     }
     for (final entry in _entriesWithoutRows) {
       if (!mounted) return;
-      final record = await _filed.adopt(keys, widget.passcodeHash, entry);
+      final record = await _adopt(keys, entry);
       if (record != null) changed = true;
     }
     if (!mounted) return;
@@ -799,15 +901,15 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     setState(() => _busy = true);
     try {
       for (final entry in picked) {
-        final record = await _filed.adopt(
-          keys,
-          widget.passcodeHash,
-          entry,
-          download: true,
+        _markDownload(
+          active: _standInId(entry.objectKey),
+          waiting: _downloading,
         );
+        final record = await _adopt(keys, entry, download: true);
         if (record != null) ids.add(record.localId);
       }
     } finally {
+      _markDownload(waiting: _downloading);
       if (mounted) setState(() => _busy = false);
     }
     if (mounted) {
@@ -1149,6 +1251,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       final l10n = AppLocalizations.of(context)!;
       await _showNote(l10n.privateAlbumReturnFailed(failed));
     }
+    if (mounted) await _reloadSuperseded();
     if (mounted) await _reload();
   }
 
@@ -1375,8 +1478,7 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
   /// no keypad; made by the move if it held nothing. Additive: the backup
   /// re-encrypts each photo under that folder's key and nothing is deleted
   /// from a bucket. Photos only the bucket has are carried there; one
-  /// that can't move (adopted by an older build, a failed download) stays
-  /// here.
+  /// that can't move (a failed download) stays here.
   Future<void> _moveSelectedToPerson() async {
     final l10n = AppLocalizations.of(context)!;
     final digits = widget.digits;
@@ -1430,12 +1532,10 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       return;
     }
     _exitSelectMode();
+    await _reloadSuperseded();
+    if (!mounted) return;
     await _reload();
     if (!mounted) return;
-    if (entries.isNotEmpty) {
-      await _reloadSuperseded();
-      if (!mounted) return;
-    }
     final failed = ids.length + entries.length - result.moved;
     await _showNote(
       failed > 0
@@ -1498,6 +1598,9 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     unawaited(PrivateAlbumScreen.hiddenBackup?.run());
     if (!mounted) return;
     _exitSelectMode();
+    // First, or a moved photo's old carrier comes back as a grey tile.
+    await _reloadSuperseded();
+    if (!mounted) return;
     await _reload();
     if (!mounted) return;
     final failed = asked - moved;
@@ -1676,21 +1779,29 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
       _toggleSelected(record);
       return;
     }
-    final entry = _standIns[record.localId];
-    if (entry != null) {
-      unawaited(_openCloud(entry));
-      return;
-    }
+    final records = _gridRecords;
+    final entries = {..._standIns};
     // Reloaded on the way back: a resize or edit in the viewer adds photos
     // this grid hasn't read.
     Navigator.of(context)
         .push(
           ZoomPageRoute(
             builder: (_) => DetailScreen(
-              records: _ordered(_records),
-              initialIndex: _ordered(_records).indexOf(record),
+              records: records,
+              initialIndex: records.indexWhere(
+                (r) => r.localId == record.localId,
+              ),
               assetRecordStore: widget.assetRecordStore,
-              onDelete: _delete,
+              onDelete: (r) => switch (entries[r.localId]) {
+                final entry? => _deleteHidden(entries: [entry]),
+                _ => _delete(r),
+              },
+              cloudOnly: CloudOnlySource(
+                has: (r) => entries.containsKey(r.localId),
+                thumbnail: (r) async =>
+                    _gallery?.thumbnail(entries[r.localId]!.objectKey),
+                fetch: (r) => _fetchCloud(entries[r.localId]!),
+              ),
               onReplaceWithCopies: (originals, copies) =>
                   // Replace Original was the answer; no second question.
                   _deleteHidden(
@@ -1720,37 +1831,31 @@ class _PrivateAlbumScreenState extends State<PrivateAlbumScreen>
     ),
   );
 
-  Future<void> _openCloud(IndexEntry entry) async {
-    final gallery = _gallery;
-    if (gallery == null) return;
-    // Brought down once and kept as an ordinary photo, then opened like one;
-    // never fetched again.
+  /// Brought down once and kept as an ordinary photo; never fetched again.
+  /// One that can't be given a row yet (never sent) still shows its bytes.
+  Future<({AssetRecord? record, Uint8List? bytes, bool lost})> _fetchCloud(
+    IndexEntry entry,
+  ) async {
     final keys = widget.albumKeys;
-    if (keys != null) {
-      final record = await _filed.adopt(
-        keys,
-        widget.passcodeHash,
-        entry,
-        download: true,
-      );
-      if (!mounted) return;
-      if (record != null) {
+    final record = keys == null
+        ? null
+        : await _adopt(keys, entry, download: true);
+    if (record != null) {
+      if (mounted) {
         await _reload();
         await _reloadHoldings();
-        if (!mounted) return;
-        final opened = _records.where((r) => r.localId == record.localId);
-        if (opened.isNotEmpty) _open(opened.first);
-        return;
       }
+      return (record: record, bytes: null, lost: false);
     }
-    await Navigator.of(context).push(
-      CupertinoPageRoute<void>(
-        builder: (_) => VaultPhotoScreen(
-          gallery: gallery,
-          entry: entry,
-          onDelete: () => _deleteHidden(entries: [entry]),
-        ),
-      ),
+    final gallery = _gallery;
+    final bytes = await gallery?.original(entry);
+    return (
+      record: null,
+      bytes: bytes,
+      lost:
+          bytes == null &&
+          gallery != null &&
+          await gallery.isLostFromBucket(entry),
     );
   }
 

@@ -1,10 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos_vault/storage/asset_record.dart';
 import 'package:photos_vault/vault/album_index.dart';
 import 'package:photos_vault/vault/carrier.dart';
+import 'package:photos_vault/vault/carrier_seal.dart';
+import 'package:photos_vault/vault/cipher.dart';
 import 'package:photos_vault/vault/hidden_twins.dart';
 import 'package:photos_vault/vault/retired_carriers.dart';
 
@@ -123,5 +126,130 @@ void main() {
           .destinationKey,
       isNull,
     );
+  });
+
+  test('a content tag matches a row with no size recorded', () async {
+    final keys = CarrierKeys.forAlbum(Uint8List(32));
+    await store.upsert(
+      localId: 'manual:a',
+      contentHash: 'hash-a',
+      platform: 'ios',
+      sourcePath: '/no-size',
+      createdAt: taken,
+      passcodeHash: 'tag',
+    );
+
+    final joined =
+        await HiddenContentTwins(
+          store,
+          keys,
+          hashFile: (_) async => 'hash-a',
+        ).combine(
+          [(await store.getByLocalId('manual:a'))!],
+          [entry('originals/z', w: 0, h: 0), entry('originals/untagged')],
+          {
+            'originals/z': base64Encode(contentTagOf(keys, 'hash-a')),
+            'originals/untagged': '',
+          },
+        );
+
+    expect(joined, 1);
+  });
+
+  group('a carrier with no content tag', () {
+    final keys = CarrierKeys.forAlbum(Uint8List(32));
+    final photo = Uint8List.fromList(
+      List.generate(3 * 1024 * 1024 + 5, (i) => i * 7 & 0xFF),
+    );
+    late Directory dir;
+
+    setUp(() => dir = Directory.systemTemp.createTempSync('seal'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    // Only its first bytes, as a ranged read brings them.
+    String sealOf(Uint8List original) => CarrierSeal.fromPrefix(
+      keys,
+      Uint8List.sublistView(
+        buildPayload(
+          cipher: PlatformCipher(),
+          keys: keys,
+          masterSalt: Uint8List(16),
+          thumbnail: Uint8List(900),
+          original: original,
+          extension: 'heic',
+        ),
+        0,
+        2000,
+      ),
+    )!.encode();
+
+    Future<AssetRecord> held(String id, Uint8List bytes) async {
+      final path = '${dir.path}/${id.hashCode}';
+      File(path).writeAsBytesSync(bytes);
+      await store.upsert(
+        localId: id,
+        contentHash: id,
+        platform: 'ios',
+        sourcePath: path,
+        createdAt: DateTime.utc(2020),
+        passcodeHash: 'tag',
+      );
+      return (await store.getByLocalId(id))!;
+    }
+
+    test('is the photo here with the same bytes, whatever its date', () async {
+      final other = Uint8List.fromList(photo)..[photo.length - 1] ^= 1;
+      final rows = [
+        await held('manual:other', other),
+        await held('manual:same', photo),
+      ];
+      final joined = await HiddenContentTwins(store, keys).combine(
+        rows,
+        [entry('originals/z', w: 0, h: 0)],
+        {'originals/z': sealOf(photo)},
+      );
+      expect(joined, 1);
+      Future<String?> keyOf(String id) async =>
+          (await store.getByLocalId(id))!
+              .stateOf(DerivativeKind.original)
+              .destinationKey;
+      expect(await keyOf('manual:same'), 'originals/z');
+      expect(await keyOf('manual:other'), isNull);
+    });
+
+    test('stays when only the length agrees, or the key differs', () async {
+      final other = Uint8List.fromList(photo)..[0] ^= 1;
+      final rows = [await held('manual:other', other)];
+      expect(
+        await HiddenContentTwins(
+          store,
+          keys,
+        ).combine(rows, [entry('originals/z')], {'originals/z': sealOf(photo)}),
+        0,
+      );
+      final wrong = CarrierKeys.forAlbum(Uint8List(32)..[0] = 1);
+      final payload = buildPayload(
+        cipher: PlatformCipher(),
+        keys: keys,
+        masterSalt: Uint8List(16),
+        thumbnail: Uint8List(9),
+        original: photo,
+        extension: 'heic',
+      );
+      expect(CarrierSeal.fromPrefix(wrong, payload), isNull);
+    });
+
+    test('is not its own twin once brought down', () async {
+      final name = '20230501100000_${'a' * 32}';
+      final rows = [await held('manual:vault-$name', photo)];
+      expect(
+        await HiddenContentTwins(store, keys).combine(
+          rows,
+          [entry('originals/$name.jpg')],
+          {'originals/${'a' * 32}.jpg': sealOf(photo)},
+        ),
+        0,
+      );
+    });
   });
 }

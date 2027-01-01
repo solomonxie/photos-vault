@@ -13,6 +13,7 @@ import 'album_index.dart';
 import 'bucket.dart';
 import 'cache.dart';
 import 'carrier.dart';
+import 'carrier_seal.dart';
 import 'carrier_stream.dart';
 import 'cipher.dart';
 import 'jpeg_segments.dart';
@@ -72,8 +73,9 @@ class VaultGallery {
   /// with everything else this screen knows.
   final Map<String, Uint8List> _memory = {};
 
-  /// [carrierIdentity] to base64 [contentTag] of each carrier whose prefix
-  /// this visit read; the prefix is fetched for the tile anyway.
+  /// [carrierIdentity] to what tells each carrier's photo apart, for those
+  /// whose prefix this visit read: its base64 [contentTag], else its
+  /// [CarrierSeal], else [noContentTag].
   final Map<String, String> contentTags = {};
 
   /// The album's listing — from the bucket when it answers, from the local
@@ -251,14 +253,7 @@ class VaultGallery {
       payloadPrefix: payload,
     );
     if (opened == null) return null;
-    final tag = openMeta(
-      cipher: _cipher,
-      keys: keys.carrier,
-      payloadPrefix: payload,
-    )?.contentTag;
-    if (tag != null) {
-      contentTags[carrierIdentity(objectKey)] = base64Encode(tag);
-    }
+    _noteContent(objectKey, payload);
     _memory[objectKey] = opened;
     await _store.writeThumbnail(keys, objectKey, opened);
     return opened;
@@ -287,6 +282,44 @@ class VaultGallery {
     }
 
     await Future.wait([worker(), worker()]);
+  }
+
+  /// Read, and nothing in it to go by: not asked again.
+  static const noContentTag = '-';
+
+  void _noteContent(String objectKey, Uint8List? payload) {
+    String? found;
+    if (payload != null) {
+      try {
+        final tag = openMeta(
+          cipher: _cipher,
+          keys: keys.carrier,
+          payloadPrefix: payload,
+        )?.contentTag;
+        found = tag != null
+            ? base64Encode(tag)
+            : CarrierSeal.fromPrefix(keys.carrier, payload)?.encode();
+      } catch (_) {}
+    }
+    contentTags[carrierIdentity(objectKey)] = found ?? noContentTag;
+  }
+
+  /// [contentTags] for [entries] whose tile came from disk, so whose carrier
+  /// was never read: one 64 KB read each, four at a time. One that fails is
+  /// left unknown.
+  Future<void> readContentTags(List<IndexEntry> entries) async {
+    final todo = Queue<String>.of([for (final e in entries) e.objectKey]);
+    Future<void> worker() async {
+      while (!_disposed && todo.isNotEmpty) {
+        final key = todo.removeFirst();
+        try {
+          final prefix = await _fetchTilePrefix(key);
+          if (prefix != null) _noteContent(key, payloadOfPrefix(prefix));
+        } catch (_) {}
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 4; i++) worker()]);
   }
 
   /// The photo itself: the local carrier when this phone still holds one,

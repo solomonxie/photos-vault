@@ -17,6 +17,7 @@ import 'carrier.dart';
 import 'carrier_stream.dart';
 import 'cipher.dart';
 import 'gallery.dart' show payloadOfPrefix, siblingCarrierKeys;
+import 'hidden_transition.dart' show adoptedCarrierKeys, isAdopted;
 import 'hidden_twins.dart';
 import 'keys.dart';
 import 'object_key.dart';
@@ -98,7 +99,7 @@ class FiledPhotos {
     if (path == null && download) path = await _openRemote(keys, key, to);
     if (path == null) return null;
     final hash = await _hashFile(path);
-    final twin = await _heldTwin(passcodeHash, entry, hash);
+    final twin = await _heldTwin(passcodeHash, entry, hash, localId, path);
     if (twin != null) {
       await _drop(path);
       await joinCarrier(records, twin, key);
@@ -160,38 +161,123 @@ class FiledPhotos {
   }
 
   /// A row here holding the very bytes of [entry]'s carrier ([hash]): the
-  /// same photo under another name. Only rows of the same instant and size
-  /// are read, so a burst is told apart and few files are hashed.
+  /// same photo under another name. Rows whose recorded hash says so first;
+  /// one recorded under another hash is read only when it is of the same
+  /// instant and no known size differs, so few files are.
+  ///
+  /// Never [localId]'s own row nor one at [path]: joined to itself, a photo
+  /// fetched twice at once would have its only file dropped.
   Future<AssetRecord?> _heldTwin(
     String passcodeHash,
     IndexEntry entry,
     String hash,
+    String localId,
+    String path,
   ) async {
-    final print = HiddenTwins.fingerprint(
-      entry.takenAt,
-      entry.width,
-      entry.height,
-      entry.isVideo,
-    );
-    if (print == null) return null;
-    for (final r in await records.forPasscodeHash(passcodeHash)) {
-      if (r.localDeleted || r.sourcePath == null) continue;
-      if (HiddenTwins.fingerprint(
-            r.createdAt,
-            r.width ?? 0,
-            r.height ?? 0,
-            r.countsAsVideo,
-          ) !=
-          print) {
-        continue;
-      }
+    final rows = [
+      for (final r in await records.forPasscodeHash(passcodeHash))
+        if (r.localId != localId &&
+            !r.localDeleted &&
+            !r.isDeleted &&
+            r.sourcePath != null &&
+            r.sourcePath != path &&
+            r.countsAsVideo == entry.isVideo &&
+            (entry.hasMotion != true || r.isLivePhoto))
+          r,
+    ];
+    bool differs(int? a, int b) => a != null && a > 0 && b > 0 && a != b;
+    for (final r in [
+      ...rows.where((r) => r.contentHash == hash),
+      ...rows.where(
+        (r) =>
+            r.contentHash != hash &&
+            r.createdAt.isAtSameMomentAs(entry.takenAt) &&
+            !differs(r.width, entry.width) &&
+            !differs(r.height, entry.height),
+      ),
+    ]) {
       try {
-        if (r.contentHash == hash || await _hashFile(r.sourcePath!) == hash) {
-          return r;
-        }
+        // Read, not taken from the row: what is dropped next is a copy.
+        if (await _hashFile(r.sourcePath!) == hash) return r;
       } catch (_) {}
     }
     return null;
+  }
+
+  /// Photos the folder tagged [passcodeHash] holds twice, once brought down
+  /// from a carrier, made one: earlier builds missed the twin when no size
+  /// was recorded. Only the brought-down copy goes, only when both files
+  /// hash the same now, and only when nothing was noted on it. Its carriers
+  /// stay in every bucket, retired. Returns how many were merged.
+  Future<int> mergeHeldTwice(String passcodeHash) async {
+    final byHash = <String, List<AssetRecord>>{};
+    for (final r in await records.forPasscodeHash(passcodeHash)) {
+      if (r.localDeleted || r.isDeleted || r.sourcePath == null) continue;
+      (byHash[r.contentHash] ??= []).add(r);
+    }
+    final twice = byHash.values.where((held) => held.length > 1).toList();
+    if (twice.isEmpty) return 0;
+    final moving = {for (final t in await records.openTransitions()) t.localId};
+    var merged = 0;
+    for (final held in twice) {
+      final keep = held.where((r) => !isAdopted(r)).firstOrNull ?? held.first;
+      for (final spare in held) {
+        if (spare.localId == keep.localId ||
+            !_isPlainCopy(spare) ||
+            spare.countsAsVideo != keep.countsAsVideo ||
+            spare.isLivePhoto && !keep.isLivePhoto ||
+            moving.contains(spare.localId) ||
+            moving.contains(keep.localId)) {
+          continue;
+        }
+        try {
+          if (await _mergeInto(keep, spare)) merged++;
+        } catch (_) {
+          // Still two; looked at again on the next open.
+        }
+      }
+    }
+    return merged;
+  }
+
+  /// Brought down from a carrier, and nothing of the user's on it since.
+  static bool _isPlainCopy(AssetRecord r) =>
+      isAdopted(r) &&
+      !r.isFavorite &&
+      !r.isLocked &&
+      !r.isArchived &&
+      !r.hasEdit &&
+      r.description.isEmpty &&
+      r.tags.isEmpty &&
+      r.location == null &&
+      r.stateOf(DerivativeKind.original).status != UploadStatus.uploading;
+
+  Future<bool> _mergeInto(AssetRecord keep, AssetRecord spare) async {
+    final kept = keep.sourcePath!;
+    final path = spare.sourcePath!;
+    if (kept == path) return false;
+    final motion = PhotoLibraryService.heldLiveVideoPath(path);
+    if (spare.isLivePhoto &&
+        !await File(PhotoLibraryService.heldLiveVideoPath(kept)).exists()) {
+      return false;
+    }
+    if (await _hashFile(kept) != await _hashFile(path)) return false;
+    // Out of the album first: a kill before the row goes leaves two, never
+    // a grey tile.
+    await RetiredCarriers(records).add([
+      ...adoptedCarrierKeys(spare.localId),
+      for (final kind in const [
+        DerivativeKind.original,
+        DerivativeKind.livePhoto,
+      ])
+        if (spare.stateOf(kind).destinationKey case final key?
+            when key.contains('originals/'))
+          key.substring(key.indexOf('originals/')),
+    ]);
+    await records.remove(spare.localId);
+    await _drop(path);
+    if (spare.isLivePhoto) await _drop(motion);
+    return true;
   }
 
   /// The row a carry of [objectKey] makes: the same whichever phone or

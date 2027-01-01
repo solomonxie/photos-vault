@@ -291,6 +291,33 @@ void main() {
       );
     });
 
+    test('the carrier of a photo brought down, then moved or un-hidden, '
+        'does not come back as one only the bucket has', () async {
+      final plain = await tagOf('1234');
+      final old = await keysOf('1234');
+      final name = hiddenBaseNameFor(old.carrier, 'brought down');
+      await records.replaceBucketObjects('t', [
+        carrierObject('$name.jpg'),
+        carrierObject('$name.mov'),
+      ]);
+      final id = 'manual:vault-$name';
+      await photo(id, plain);
+      final identity = carrierIdentity('originals/$name.jpg');
+      expect(
+        await supersededCarrierKeys(records, plain, old),
+        isNot(contains(identity)),
+      );
+
+      for (final elsewhere in [await tagOf('5678'), null]) {
+        await records.setPasscodeHash(id, elsewhere);
+        expect(
+          await supersededCarrierKeys(records, plain, old),
+          contains(identity),
+        );
+        expect(await leftovers().count(plain, old), 0);
+      }
+    });
+
     test('a retired carrier does not count', () async {
       final plain = await tagOf('1234');
       final old = await keysOf('1234');
@@ -360,6 +387,38 @@ void main() {
       expect(
         await supersededCarrierKeys(records, fromTag, from),
         contains(carrierIdentity(vaultCarrierKey(moving, from.carrier))),
+      );
+    });
+
+    test('one brought down from the bucket goes too', () async {
+      final fromCode = personAlbumCode('me', '1234');
+      final fromTag = await tagOf(fromCode);
+      final from = (await keys.unlockAlbum(fromCode, fromTag))!;
+      final name = hiddenBaseNameFor(from.carrier, 'brought down');
+      final id = 'manual:vault-$name';
+      await photo(id, fromTag);
+
+      final result = await moveToPersonFolder(
+        store: records,
+        vaultKeys: keys,
+        transition: transition(),
+        from: from,
+        fromTag: fromTag,
+        personId: 'kim',
+        digits: '1234',
+        localIds: [id],
+        people: people,
+      );
+
+      expect(result.moved, 1);
+      expect(
+        (await records.getByLocalId(id))!.passcodeHash,
+        await tagOf(personAlbumCode('kim', '1234')),
+      );
+      expect(await queuedDeletes(), 0);
+      expect(
+        await RetiredCarriers(records).all(),
+        contains(carrierIdentity('originals/$name.jpg')),
       );
     });
 

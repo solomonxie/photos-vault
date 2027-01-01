@@ -1,10 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
 
 import '../photos/file_hash.dart' as file_hash;
 import '../storage/asset_record.dart';
 import '../storage/asset_record_store.dart';
 import 'album_index.dart';
 import 'carrier.dart';
+import 'carrier_seal.dart';
+import 'cipher.dart';
+import 'hidden_transition.dart' show adoptedCarrierKeys;
 import 'object_key.dart';
 import 'retired_carriers.dart';
 
@@ -99,18 +104,26 @@ Future<void> joinCarrier(
 }
 
 /// Photos the bucket holds that a row here already has, told apart by the
-/// keyed content tag in the carrier ([contentTagOf]) against the row's own
-/// file: no download. Only rows of the same instant and size are hashed,
-/// each once per run.
+/// keyed content tag in the carrier ([contentTagOf]), or by its
+/// [CarrierSeal] where it has none: no download. A tag is held against each
+/// row's recorded hash first, which reads only the file of a match; then
+/// against the file of rows of the same instant and size, each hashed once
+/// per run. A seal is held against files of its exact length.
 class HiddenContentTwins {
   HiddenContentTwins(
     this.store,
     this.keys, {
     Future<String> Function(String)? hashFile,
-  }) : _hashFile = hashFile ?? file_hash.hashFile;
+    VaultCipher? cipher,
+  }) : _hashFile = hashFile ?? file_hash.hashFile,
+       _cipher = cipher ?? PlatformCipher();
 
   final AssetRecordStore store;
   final CarrierKeys keys;
+  final VaultCipher _cipher;
+
+  /// Plain files never change under one path.
+  final _lengths = <String, int>{};
   final Future<String> Function(String path) _hashFile;
 
   static final _rowTags = <String, String>{};
@@ -133,9 +146,34 @@ class HiddenContentTwins {
       );
       if (print != null) (byPrint[print] ??= []).add(r);
     }
+    final byTag = <String, AssetRecord>{};
+    if (entries.any((e) => tags[carrierIdentity(e.objectKey)] != null)) {
+      for (final r in rows) {
+        if (r.localDeleted || r.isDeleted || r.sourcePath == null) continue;
+        byTag[base64Encode(contentTagOf(keys, r.contentHash))] = r;
+      }
+    }
     var joined = 0;
     for (final e in entries) {
       final tag = tags[carrierIdentity(e.objectKey)];
+      if (CarrierSeal.decode(tag) case final seal?) {
+        final row = await _sealed(seal, e, rows);
+        if (row == null) continue;
+        await joinCarrier(store, row, e.objectKey);
+        joined++;
+        continue;
+      }
+      final same = byTag[tag];
+      if (same != null &&
+          !_isFrom(same, e) &&
+          same.countsAsVideo == e.isVideo &&
+          (e.hasMotion != true || same.isLivePhoto) &&
+          // Its file now, not only as recorded.
+          await _tagOfRow(same) == tag) {
+        await joinCarrier(store, same, e.objectKey);
+        joined++;
+        continue;
+      }
       final print = HiddenTwins.fingerprint(
         e.takenAt,
         e.width,
@@ -145,7 +183,7 @@ class HiddenContentTwins {
       final held = print == null ? null : byPrint[print];
       if (tag == null || held == null) continue;
       for (final r in held) {
-        if (await _tagOfRow(r) == tag) {
+        if (!_isFrom(r, e) && await _tagOfRow(r) == tag) {
           await joinCarrier(store, r, e.objectKey);
           joined++;
           break;
@@ -154,6 +192,45 @@ class HiddenContentTwins {
     }
     return joined;
   }
+
+  /// A row brought down from [e]'s own carrier is no twin of it: whether
+  /// that carrier still backs it up is for [FiledPhotos] to have checked.
+  static bool _isFrom(AssetRecord r, IndexEntry e) =>
+      adoptedCarrierKeys(r.localId)
+          .map(carrierIdentity)
+          .contains(carrierIdentity(e.objectKey));
+
+  Future<AssetRecord?> _sealed(
+    CarrierSeal seal,
+    IndexEntry e,
+    List<AssetRecord> rows,
+  ) async {
+    for (final r in rows) {
+      final path = r.sourcePath;
+      if (path == null ||
+          r.localDeleted ||
+          r.isDeleted ||
+          r.countsAsVideo != e.isVideo ||
+          (e.hasMotion == true && !r.isLivePhoto) ||
+          _isFrom(r, e)) {
+        continue;
+      }
+      try {
+        final length = _lengths[path] ??= await File(path).length();
+        if (length != seal.header.originalLength) continue;
+        if (await _matches(seal, _cipher, keys, path)) return r;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  // Static: the closure goes to an isolate, so it must not hold `this`.
+  static Future<bool> _matches(
+    CarrierSeal seal,
+    VaultCipher cipher,
+    CarrierKeys keys,
+    String path,
+  ) => Isolate.run(() => seal.matchesFile(cipher, keys, path));
 
   Future<String?> _tagOfRow(AssetRecord r) async {
     final id = '${r.localId}|${r.sourcePath}';

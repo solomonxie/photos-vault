@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import '../upload/network_policy.dart';
 import '../photos/image_pipeline.dart';
 
 import 'package:path/path.dart' as p;
@@ -93,6 +94,27 @@ Uint8List? _reencode((Uint8List bytes, _ExportFormat format) args) {
   };
 }
 
+/// Photos with no row, held only as an album's carrier in the bucket: a
+/// hidden album's. The viewer draws and pages them like any other and turns
+/// each into a real record once it is on screen.
+class CloudOnlySource {
+  const CloudOnlySource({
+    required this.has,
+    required this.thumbnail,
+    required this.fetch,
+  });
+
+  final bool Function(AssetRecord record) has;
+  final Future<Uint8List?> Function(AssetRecord record) thumbnail;
+
+  /// The record it has become; or only its bytes, where it can't be given
+  /// one; or neither, [lost] when no bucket has it anymore.
+  final Future<({AssetRecord? record, Uint8List? bytes, bool lost})> Function(
+    AssetRecord record,
+  )
+  fetch;
+}
+
 /// Full-screen, swipe-between-items viewer — the Photos-app pattern: black
 /// background, "Done" to dismiss, a bottom action bar, and — scroll down
 /// past the photo — an info panel (date, size, dimensions, format,
@@ -119,7 +141,10 @@ class DetailScreen extends StatefulWidget {
     this.restoreOriginal,
     this.restoreThumbnail,
     this.travelStore,
+    this.cloudOnly,
   });
+
+  final CloudOnlySource? cloudOnly;
 
   /// Puts "Write About This Place" under a photo's location. Null: not
   /// offered (viewers opened where there's no travel diary to hand).
@@ -295,6 +320,80 @@ class _DetailScreenState extends State<DetailScreen> {
         if (ok && mounted) setState(() => _transcriptReady = true);
       });
     }
+    // The one tapped; the rest as they are swiped to.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_bringDown(asked: true));
+    });
+  }
+
+  final _fetching = <String>{};
+  final _cloudBytes = <String, Uint8List>{};
+
+  /// Whether each that failed is gone from every bucket.
+  final _cloudFailed = <String, bool>{};
+  Timer? _bringWait;
+
+  static const _bringSettle = Duration(milliseconds: 300);
+
+  void _bringDownSoon() {
+    _bringWait?.cancel();
+    _bringWait = Timer(_bringSettle, () {
+      if (mounted) unawaited(_bringDown());
+    });
+  }
+
+  /// The photo on screen, if only the bucket has it, made an ordinary one
+  /// in place. Unless [asked], not on cellular and not again once failed.
+  Future<void> _bringDown({bool asked = false}) async {
+    final source = widget.cloudOnly;
+    if (source == null || _records.isEmpty) return;
+    final id = _records[_index].localId;
+    if (!source.has(_records[_index]) ||
+        _fetching.contains(id) ||
+        _cloudBytes.containsKey(id)) {
+      return;
+    }
+    if (!asked && (NetworkPolicy.blocked || _cloudFailed.containsKey(id))) {
+      return;
+    }
+    setState(() {
+      _fetching.add(id);
+      _cloudFailed.remove(id);
+    });
+    ({AssetRecord? record, Uint8List? bytes, bool lost}) got;
+    try {
+      got = await source.fetch(_records[_index]);
+    } catch (_) {
+      got = (record: null, bytes: null, lost: false);
+    }
+    if (!mounted) return;
+    _fetching.remove(id);
+    final at = _records.indexWhere((r) => r.localId == id);
+    final record = got.record;
+    if (at < 0) return;
+    if (record == null) {
+      setState(() {
+        if (got.bytes case final bytes?) {
+          _cloudBytes[id] = bytes;
+        } else {
+          _cloudFailed[id] = got.lost;
+        }
+      });
+      return;
+    }
+    // It may prove to be a photo already among these: shown once.
+    final current = at == _index ? record.localId : _records[_index].localId;
+    setState(() {
+      _records = [
+        for (final (i, r) in _records.indexed)
+          if (i == at) record else if (r.localId != record.localId) r,
+      ];
+      final now = _records.indexWhere((r) => r.localId == current);
+      if (now >= 0 && now != _index) {
+        _index = now;
+        _pageController.jumpToPage(now);
+      }
+    });
   }
 
   @override
@@ -302,6 +401,7 @@ class _DetailScreenState extends State<DetailScreen> {
     for (final controller in _scrollControllers.values) {
       controller.dispose();
     }
+    _bringWait?.cancel();
     _pull.dispose();
     _motionPlayback.dispose();
     super.dispose();
@@ -348,6 +448,7 @@ class _DetailScreenState extends State<DetailScreen> {
       _records = [..._records]..removeAt(_index);
       if (_index >= _records.length) _index = _records.length - 1;
     });
+    _bringDownSoon();
   }
 
   Future<void> _toggleFavorite() async {
@@ -805,10 +906,13 @@ class _DetailScreenState extends State<DetailScreen> {
                 physics: _zoomed || _pulling || _pinching
                     ? const NeverScrollableScrollPhysics()
                     : null,
-                onPageChanged: (i) => setState(() {
-                  _index = i;
-                  _transcriptOpen = false;
-                }),
+                onPageChanged: (i) {
+                  setState(() {
+                    _index = i;
+                    _transcriptOpen = false;
+                  });
+                  _bringDownSoon();
+                },
                 // Keyed by photo: after a delete the next page must not
                 // inherit the deleted one's loaded file or video.
                 findChildIndexCallback: (key) =>
@@ -819,7 +923,13 @@ class _DetailScreenState extends State<DetailScreen> {
                   current: i == _index,
                   onPull: _onPull,
                   onPullMayStart: _onPullMayStart,
-
+                  cloudOnly: widget.cloudOnly?.has(_records[i]) ?? false
+                      ? widget.cloudOnly
+                      : null,
+                  cloudFetching: _fetching.contains(_records[i].localId),
+                  cloudBytes: _cloudBytes[_records[i].localId],
+                  cloudLost: _cloudFailed[_records[i].localId],
+                  onBringDown: () => _bringDown(asked: true),
                   albumStore: widget.albumStore,
                   resolveFile: widget.resolvePhotoManagerFile,
                   resolveLiveVideo: widget.resolveLivePhotoVideo,
@@ -901,6 +1011,11 @@ class _MediaPage extends StatefulWidget {
     required this.onZoomChanged,
     required this.onPinchChanged,
     required this.motionPlayback,
+    required this.onBringDown,
+    this.cloudOnly,
+    this.cloudFetching = false,
+    this.cloudBytes,
+    this.cloudLost,
     this.current = true,
     this.resolveFile,
     this.resolveLiveVideo,
@@ -912,6 +1027,15 @@ class _MediaPage extends StatefulWidget {
 
   final TravelStore? travelStore;
   final AssetRecord record;
+
+  /// Set when [record] only stands for a photo in the bucket.
+  final CloudOnlySource? cloudOnly;
+  final bool cloudFetching;
+  final Uint8List? cloudBytes;
+
+  /// Non-null once a fetch failed: whether no bucket has it anymore.
+  final bool? cloudLost;
+  final VoidCallback onBringDown;
 
   /// The page the pager is on. A Photos video is only exported for it —
   /// one swiped past is an iCloud download nobody watches.
@@ -1366,6 +1490,7 @@ class _MediaPageState extends State<_MediaPage>
   }
 
   Future<void> _restoreOriginal() async {
+    if (widget.cloudOnly != null) return widget.onBringDown();
     final fallback = OriginalRestore(
       targetsStore: BackupTargetsStore(),
       recordStore: widget.assetRecordStore,
@@ -1427,6 +1552,25 @@ class _MediaPageState extends State<_MediaPage>
   /// which is the one thing this state is not, and read as a contradiction
   /// next to a Download button and a row saying Backed Up.
   Widget _cloudOnly(AppLocalizations l10n) {
+    if (widget.cloudOnly case final source?) {
+      final bytes = widget.cloudBytes;
+      if (bytes != null) {
+        return _ZoomableImage(
+          file: File(''),
+          onZoomChanged: _onZoomChanged,
+          errorBuilder: (_, _, _) =>
+              _MissingFileNote(message: l10n.detailFileUnavailable),
+          child: Image.memory(bytes, fit: BoxFit.contain),
+        );
+      }
+      return _CloudStandIn(
+        record: widget.record,
+        source: source,
+        fetching: widget.cloudFetching,
+        lost: widget.cloudLost,
+        onRetry: widget.onBringDown,
+      );
+    }
     final thumbnail = _thumbnailPath ?? widget.record.thumbnailPath;
     if (thumbnail == null) unawaited(_fetchThumbnail());
     return Stack(
@@ -1700,8 +1844,9 @@ class _MediaPageState extends State<_MediaPage>
               SliverToBoxAdapter(
                 child: _InfoPanel(
                   record: widget.record,
-                  cloudOnly: _localDeleted,
-                  restoring: _restoring,
+                  cloudOnly: _localDeleted && widget.cloudBytes == null,
+                  standIn: widget.cloudOnly != null,
+                  restoring: _restoring || widget.cloudFetching,
                   onRestoreOriginal: _restoreOriginal,
                   resolvePlaceName: widget.resolvePlaceName,
                   travelStore: widget.travelStore,
@@ -1718,6 +1863,93 @@ class _MediaPageState extends State<_MediaPage>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A bucket-only photo's tile, screen-sized, while the photo itself is on
+/// its way; or why it isn't coming.
+class _CloudStandIn extends StatefulWidget {
+  const _CloudStandIn({
+    required this.record,
+    required this.source,
+    required this.fetching,
+    required this.lost,
+    required this.onRetry,
+  });
+
+  final AssetRecord record;
+  final CloudOnlySource source;
+  final bool fetching;
+  final bool? lost;
+  final VoidCallback onRetry;
+
+  @override
+  State<_CloudStandIn> createState() => _CloudStandInState();
+}
+
+class _CloudStandInState extends State<_CloudStandIn> {
+  late final Future<Uint8List?> _tile = widget.source.thumbnail(widget.record);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final lost = widget.lost;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FutureBuilder(
+          future: _tile,
+          builder: (_, tile) => switch (tile.data) {
+            final bytes? => Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+            ),
+            _ => const SizedBox.shrink(),
+          },
+        ),
+        if (widget.fetching)
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 28,
+            child: CupertinoActivityIndicator(
+              radius: 12,
+              color: CupertinoColors.white,
+            ),
+          )
+        else if (lost != null)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              margin: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              decoration: BoxDecoration(
+                color: const Color(0xE62C2C2E),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    lost ? l10n.vaultCarrierMissing : l10n.vaultNeedsNetwork,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: CupertinoColors.white,
+                    ),
+                  ),
+                  CupertinoButton(
+                    key: const ValueKey('detailCloudRetry'),
+                    onPressed: widget.onRetry,
+                    child: Text(l10n.actionRetry),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1928,6 +2160,7 @@ class _InfoPanel extends StatefulWidget {
   const _InfoPanel({
     required this.record,
     required this.cloudOnly,
+    required this.standIn,
     required this.restoring,
     required this.onRestoreOriginal,
     required this.resolvePlaceName,
@@ -1952,6 +2185,9 @@ class _InfoPanel extends StatefulWidget {
   /// `_MediaPage` rather than [record] because a restore that has just
   /// landed hasn't reached the record yet.
   final bool cloudOnly;
+
+  /// No row to keep an edit in yet, so none is offered.
+  final bool standIn;
   final bool restoring;
   final VoidCallback onRestoreOriginal;
 
@@ -2765,22 +3001,25 @@ class _InfoPanelState extends State<_InfoPanel> {
               ),
             ),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: InlineDateRow(
-                  at: record.createdAt,
-                  onChanged: _saveDate,
-                  loadGuesses: _dateGuesses,
+          IgnorePointer(
+            ignoring: widget.standIn,
+            child: Row(
+              children: [
+                Expanded(
+                  child: InlineDateRow(
+                    at: record.createdAt,
+                    onChanged: _saveDate,
+                    loadGuesses: _dateGuesses,
+                  ),
                 ),
-              ),
-              _headerIcon(
-                CupertinoIcons.pencil,
-                l10n.detailEditButton,
-                widget.onEdit,
-                const ValueKey('detailEditButton'),
-              ),
-            ],
+                _headerIcon(
+                  CupertinoIcons.pencil,
+                  l10n.detailEditButton,
+                  widget.onEdit,
+                  const ValueKey('detailEditButton'),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           // A cloud-only photo's one real action, and the first thing in
@@ -2849,7 +3088,7 @@ class _InfoPanelState extends State<_InfoPanel> {
                           color: CupertinoColors.activeBlue,
                         ),
                       ),
-                onTap: _editLocation,
+                onTap: widget.standIn ? null : _editLocation,
               ),
               if (path != null)
                 CupertinoListTile(
@@ -2914,131 +3153,133 @@ class _InfoPanelState extends State<_InfoPanel> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
-          for (final c in _conflicts) _conflictCard(l10n, c),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(
-              color: Color(0xFF2C2C2E),
-              borderRadius: BorderRadius.all(Radius.circular(10)),
-            ),
-            child: CupertinoTextField.borderless(
-              controller: _description,
-              maxLines: null,
-              // A tap anywhere else on the page puts the keyboard away.
-              // Without this the field keeps focus until something else
-              // takes it, and on a page that is mostly photo there is
-              // usually nothing else to take it.
-              onTapOutside: (_) =>
-                  FocusManager.instance.primaryFocus?.unfocus(),
-              placeholder: l10n.detailDescriptionPlaceholder,
-              placeholderStyle: const TextStyle(
-                color: CupertinoColors.systemGrey,
+          if (!widget.standIn) ...[
+            const SizedBox(height: 16),
+            for (final c in _conflicts) _conflictCard(l10n, c),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: const BoxDecoration(
+                color: Color(0xFF2C2C2E),
+                borderRadius: BorderRadius.all(Radius.circular(10)),
               ),
-              style: const TextStyle(color: CupertinoColors.white),
-              padding: EdgeInsets.zero,
-              onChanged: _saveDescription,
-            ),
-          ),
-          // A link in the caption (where a photo shared from Safari keeps
-          // its page) opens in the browser; the field itself only edits.
-          ValueListenableBuilder(
-            valueListenable: _description,
-            builder: (_, value, _) => LinkList(value.text),
-          ),
-          const SizedBox(height: 20),
-          const SizedBox(height: 24),
-          _SectionHeader(title: l10n.detailTagsHeader, onAdd: _addTag),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final tag in record.tags)
-                _Chip(label: tag, onRemove: () => _removeTag(tag)),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _SectionHeader(title: l10n.detailPeopleHeader, onAdd: _addPerson),
-          if (_faces.isNotEmpty || _named.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 8),
-              child: Text(
-                l10n.detailFacesHint,
-                style: const TextStyle(
-                  fontSize: 11,
+              child: CupertinoTextField.borderless(
+                controller: _description,
+                maxLines: null,
+                // A tap anywhere else on the page puts the keyboard away.
+                // Without this the field keeps focus until something else
+                // takes it, and on a page that is mostly photo there is
+                // usually nothing else to take it.
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                placeholder: l10n.detailDescriptionPlaceholder,
+                placeholderStyle: const TextStyle(
                   color: CupertinoColors.systemGrey,
                 ),
+                style: const TextStyle(color: CupertinoColors.white),
+                padding: EdgeInsets.zero,
+                onChanged: _saveDescription,
               ),
             ),
-            SizedBox(
-              // 60 for the crop, the rest for a named face's name.
-              height: 80,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _faces.length + _named.length,
-                separatorBuilder: (context, i) => const SizedBox(width: 10),
-                itemBuilder: (context, i) => i >= _faces.length
-                    ? _namedFaceTile(i - _faces.length)
-                    : GestureDetector(
-                        onTap: () => _nameFace(i),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ClipOval(
-                              child: Image.memory(
-                                _faces[i],
-                                width: 60,
-                                height: 60,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-              ),
+            // A link in the caption (where a photo shared from Safari keeps
+            // its page) opens in the browser; the field itself only edits.
+            ValueListenableBuilder(
+              valueListenable: _description,
+              builder: (_, value, _) => LinkList(value.text),
             ),
-          ],
-
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 12,
-            children: [
-              // A face named above already shows them; tap it to open or fix.
-              for (final person in _people)
-                if (!_named.any((f) => f.personId == person.id))
-                  _PersonChip(
-                    person: person,
-                    assetRecordStore: widget.assetRecordStore,
-                    onTap: () => _openPerson(person),
-                    onRemove: () => _removePerson(person),
-                  ),
-            ],
-          ),
-          // Below the people, apart from their remove buttons: a tap meant
-          // for one shouldn't land on the other.
-          const SizedBox(height: 14),
-          // Only where the caller brought an album store: opened from a
-          // person's page there's nothing to file into.
-          // Albums are the owner's library's: not for someone else's photo.
-          if (widget.albumStore != null && widget.record.isMine) ...[
+            const SizedBox(height: 20),
             const SizedBox(height: 24),
-            _SectionHeader(title: l10n.collectionsAlbums, onAdd: _addToAlbum),
+            _SectionHeader(title: l10n.detailTagsHeader, onAdd: _addTag),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final album in _albums)
-                  _Chip(
-                    label: album.name,
-                    onRemove: () => _removeFromAlbum(album),
-                  ),
+                for (final tag in record.tags)
+                  _Chip(label: tag, onRemove: () => _removeTag(tag)),
               ],
             ),
+            const SizedBox(height: 24),
+            _SectionHeader(title: l10n.detailPeopleHeader, onAdd: _addPerson),
+            if (_faces.isNotEmpty || _named.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 8),
+                child: Text(
+                  l10n.detailFacesHint,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: CupertinoColors.systemGrey,
+                  ),
+                ),
+              ),
+              SizedBox(
+                // 60 for the crop, the rest for a named face's name.
+                height: 80,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _faces.length + _named.length,
+                  separatorBuilder: (context, i) => const SizedBox(width: 10),
+                  itemBuilder: (context, i) => i >= _faces.length
+                      ? _namedFaceTile(i - _faces.length)
+                      : GestureDetector(
+                          onTap: () => _nameFace(i),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ClipOval(
+                                child: Image.memory(
+                                  _faces[i],
+                                  width: 60,
+                                  height: 60,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              children: [
+                // A face named above already shows them; tap it to open or fix.
+                for (final person in _people)
+                  if (!_named.any((f) => f.personId == person.id))
+                    _PersonChip(
+                      person: person,
+                      assetRecordStore: widget.assetRecordStore,
+                      onTap: () => _openPerson(person),
+                      onRemove: () => _removePerson(person),
+                    ),
+              ],
+            ),
+            // Below the people, apart from their remove buttons: a tap meant
+            // for one shouldn't land on the other.
+            const SizedBox(height: 14),
+            // Only where the caller brought an album store: opened from a
+            // person's page there's nothing to file into.
+            // Albums are the owner's library's: not for someone else's photo.
+            if (widget.albumStore != null && widget.record.isMine) ...[
+              const SizedBox(height: 24),
+              _SectionHeader(title: l10n.collectionsAlbums, onAdd: _addToAlbum),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final album in _albums)
+                    _Chip(
+                      label: album.name,
+                      onRemove: () => _removeFromAlbum(album),
+                    ),
+                ],
+              ),
+            ],
           ],
         ],
       ),

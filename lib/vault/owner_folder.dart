@@ -9,6 +9,7 @@ import 'hidden_notes.dart';
 import 'hidden_transition.dart';
 import 'keys.dart';
 import 'passcode_tags.dart';
+import 'retired_carriers.dart';
 
 /// Every hidden folder is a person's. The main page's Hidden opens the
 /// owner's: `personAlbumCode(owner, digits)`. Whose a folder is lives only
@@ -210,9 +211,8 @@ class HiddenMoveResult {
 /// [entries], photos only the bucket has, are carried there
 /// ([FiledPhotos.carry]): downloaded, decrypted, given a row, sent again
 /// under the person's key by the backup; their old carriers stay and are
-/// retired. A photo that can't move (adopted by an older build, a
-/// transition under way, a download or write that fails) stays in
-/// [fromTag].
+/// retired. A photo that can't move (a transition under way, a download or
+/// write that fails) stays in [fromTag].
 Future<HiddenMoveResult> moveToPersonFolder({
   required AssetRecordStore store,
   required VaultKeys? vaultKeys,
@@ -240,7 +240,6 @@ Future<HiddenMoveResult> moveToPersonFolder({
   for (final id in localIds) {
     final record = await store.getByLocalId(id);
     if (record == null || record.passcodeHash != fromTag) continue;
-    if (isAdopted(record)) continue;
     try {
       if (await transition.moveRecord(
         record,
@@ -249,6 +248,8 @@ Future<HiddenMoveResult> moveToPersonFolder({
         retire: false,
       )) {
         moved++;
+        // The carrier it came from stays in the buckets; never shown again.
+        await RetiredCarriers(store).add(adoptedCarrierKeys(id));
       }
     } catch (_) {
       // Still here, or finished by the journal on the next launch.

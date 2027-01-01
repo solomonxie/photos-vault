@@ -1822,6 +1822,81 @@ void main() {
     expect(find.text('Bucket Location'), findsOneWidget);
     expect(find.text('originals/up.jpg'), findsOneWidget);
   });
+
+  group('a photo only the bucket has', () {
+    final standIn = _record(localId: 'vaultEntry:a').withLocalDeleted(true);
+
+    Future<void> open(
+      WidgetTester tester,
+      List<AssetRecord> records,
+      Future<({AssetRecord? record, Uint8List? bytes, bool lost})> Function()
+      fetch,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          DetailScreen(
+            records: records,
+            initialIndex: records.indexOf(standIn),
+            assetRecordStore: FakeAssetRecordStore(),
+            personStore: FakePersonStore(),
+            onDelete: (_) async => false,
+            cloudOnly: CloudOnlySource(
+              has: (r) => r.localId == 'vaultEntry:a',
+              thumbnail: (_) async => _tinyPngBytes,
+              fetch: (_) => fetch(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('opens in the same viewer and becomes the real one there', (
+      tester,
+    ) async {
+      await open(tester, [
+        _record(localId: 'x'),
+        standIn,
+        _record(localId: 'y'),
+      ], () async => (record: _record(localId: 'a'), bytes: null, lost: false));
+      expect(find.byKey(const ValueKey('detailMoreButton')), findsOneWidget);
+      expect(find.byKey(const ValueKey('a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('vaultEntry:a')), findsNothing);
+    });
+
+    testWidgets('that proves to be one already here is shown once', (
+      tester,
+    ) async {
+      await open(tester, [
+        _record(localId: 'x'),
+        standIn,
+      ], () async => (record: _record(localId: 'x'), bytes: null, lost: false));
+      await tester.pump();
+      expect(
+        tester
+            .widget<PageView>(find.byType(PageView))
+            .childrenDelegate
+            .estimatedChildCount,
+        1,
+      );
+      expect(find.byKey(const ValueKey('x')), findsOneWidget);
+    });
+
+    testWidgets('says why it did not come, and tries again when asked', (
+      tester,
+    ) async {
+      var asked = 0;
+      await open(tester, [standIn], () async {
+        asked++;
+        return (record: null, bytes: null, lost: false);
+      });
+      expect(asked, 1);
+      await tester.tap(find.byKey(const ValueKey('detailCloudRetry')));
+      await tester.pump();
+      expect(asked, 2);
+    });
+  });
 }
 
 /// A drag delivered in small steps from the middle of the page, so the

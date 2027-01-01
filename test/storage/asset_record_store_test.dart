@@ -1156,6 +1156,29 @@ void main() {
       expect(await store.hasRelinkPending(), isTrue);
     });
 
+    test('adopted photos that left a hidden folder, and only those', () async {
+      final store = newStore();
+      for (final (id, tag) in [
+        ('manual:vault-here', 'a'),
+        ('manual:vault-moved', 'b'),
+        ('manual:vault-unhidden', null),
+        ('manual:other', 'b'),
+      ]) {
+        await store.upsert(
+          localId: id,
+          contentHash: id,
+          platform: 'ios',
+          sourceType: AssetSourceType.manualFile,
+          passcodeHash: tag,
+        );
+      }
+
+      expect(
+        await store.adoptedIdsOutside('a'),
+        unorderedEquals(['manual:vault-moved', 'manual:vault-unhidden']),
+      );
+    });
+
     test('a big batch is merged into the order, not re-sorted wrong', () async {
       final store = newStore();
       await store.insertScanned([

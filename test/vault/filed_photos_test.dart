@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:photos_vault/photos/file_hash.dart' as file_hash;
+import 'package:photos_vault/vault/retired_carriers.dart';
 import 'package:photos_vault/settings/backup_targets_store.dart';
 import 'package:photos_vault/settings/secure_store.dart';
 import 'package:photos_vault/storage/asset_record.dart';
@@ -174,6 +176,101 @@ void main() {
     expect(record.localId, 'photokit-1');
     expect(record.stateOf(DerivativeKind.original).destinationKey, key);
     expect((await records.forPasscodeHash('h')), hasLength(1));
+  });
+
+  /// A hidden row with a file of [bytes], no size recorded, as most are.
+  Future<File> heldRow(
+    String id,
+    List<int> bytes, {
+    String description = '',
+  }) async {
+    final file = File('${dir.path}/${id.replaceAll(':', '_')}.jpg')
+      ..writeAsBytesSync(bytes);
+    await records.upsert(
+      localId: id,
+      contentHash: await file_hash.hashFile(file.path),
+      platform: 'ios',
+      sourceType: AssetSourceType.manualFile,
+      sourcePath: file.path,
+      createdAt: DateTime(2026, 9, 1, 12),
+      passcodeHash: 'h',
+    );
+    if (description.isNotEmpty) await records.setDescription(id, description);
+    return file;
+  }
+
+  FiledPhotos reading() => FiledPhotos(
+    records: records,
+    store: store,
+    bucket: VaultBucket(
+      targetsStore: BackupTargetsStore(store: _MemoryStore()),
+      store: store,
+      get: (url, {headers}) async => http.Response('', 404),
+    ),
+    directory: () async => dir,
+  );
+
+  test('an entry joins the row with its bytes though no size is recorded, '
+      'and never a different photo of the same instant', () async {
+    const key = 'originals/20260901120000_aaa.jpg';
+    await store.putCarrierBytes(keys, key, carrier());
+    await heldRow('manual:other', [9, 9, 9]);
+    await heldRow('manual:same', original);
+    final entry = IndexEntry(
+      objectKey: key,
+      takenAt: DateTime(2026, 9, 1, 12),
+      width: 0,
+      height: 0,
+      isVideo: false,
+    );
+
+    final record = (await reading().adopt(keys, 'h', entry))!;
+
+    expect(record.localId, 'manual:same');
+    expect(await records.forPasscodeHash('h'), hasLength(2));
+  });
+
+  test('a photo brought down twice is not joined to itself', () async {
+    const key = 'originals/20260901120000_aaa.jpg';
+    await store.putCarrierBytes(keys, key, carrier());
+    final entry = IndexEntry(
+      objectKey: key,
+      takenAt: DateTime(2026, 9, 1, 12),
+      width: 640,
+      height: 480,
+      isVideo: false,
+    );
+    await reading().adopt(keys, 'h', entry);
+    await store.putCarrierBytes(keys, key, carrier());
+    final again = (await reading().adopt(keys, 'h', entry))!;
+
+    expect(File(again.sourcePath!).readAsBytesSync(), original);
+    expect(await records.forPasscodeHash('h'), hasLength(1));
+  });
+
+  test('a photo held twice becomes one, its spare carrier retired', () async {
+    final kept = await heldRow('manual:mine', original);
+    final spare = await heldRow('manual:vault-x', original);
+
+    expect(await reading().mergeHeldTwice('h'), 1);
+
+    expect((await records.forPasscodeHash('h')).single.localId, 'manual:mine');
+    expect(kept.existsSync(), isTrue);
+    expect(spare.existsSync(), isFalse);
+    expect(await RetiredCarriers(records).all(), contains('originals/x.jpg'));
+  });
+
+  test('two are left as two when a file changed since, a caption was '
+      'written, or neither was brought down', () async {
+    final changed = await heldRow('manual:vault-changed', original);
+    await heldRow('manual:vault-noted', original, description: 'mine');
+    await heldRow('manual:mine', original);
+    await heldRow('manual:mine-too', original);
+    changed.writeAsBytesSync([1, 2, 3]);
+
+    expect(await reading().mergeHeldTwice('h'), 0);
+    expect(await records.forPasscodeHash('h'), hasLength(4));
+    expect(changed.existsSync(), isTrue);
   });
 
   test('a carrier never sent is left as it is: it is the only copy', () async {

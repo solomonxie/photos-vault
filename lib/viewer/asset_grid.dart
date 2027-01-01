@@ -947,7 +947,10 @@ enum BackupLine {
   failed,
 
   /// Coming down from the bucket, not going up: blue, with a glint.
-  downloading;
+  downloading,
+
+  /// In line to come down: the same blue, still.
+  waiting;
 
   static BackupLine of(AssetRecord record) {
     if (record.isFullyBackedUp) return safe;
@@ -1012,6 +1015,8 @@ class BackupUnderline extends StatelessWidget {
             ? BackupLine.downloading
             : marks.failed.contains(record.localId)
             ? BackupLine.failed
+            : marks.waiting && record.passcodeHash != null
+            ? BackupLine.waiting
             : BackupLine.of(record),
       ),
     );
@@ -1066,10 +1071,17 @@ class BackupUnderline extends StatelessWidget {
 /// Which cloud-only tile the Hidden album is bringing down now, and which
 /// it could not. One photo at a time, so one tile listens to a change.
 class DownloadMarks {
-  const DownloadMarks({this.active, this.failed = const {}});
+  const DownloadMarks({
+    this.active,
+    this.failed = const {},
+    this.waiting = false,
+  });
 
   final String? active;
   final Set<String> failed;
+
+  /// The rest of the album's cloud-only tiles are in line.
+  final bool waiting;
 }
 
 final downloadMarks = ValueNotifier<DownloadMarks>(const DownloadMarks());
@@ -1156,7 +1168,7 @@ class _UnderlinePainter extends CustomPainter {
             paint..color = const Color(0xFFFFFFFF).withValues(alpha: 0.85),
           );
         }
-      case BackupLine.downloading:
+      case BackupLine.downloading || BackupLine.waiting:
         canvas.drawLine(
           Offset(0, y),
           Offset(size.width, y),

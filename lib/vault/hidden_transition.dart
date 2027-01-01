@@ -357,6 +357,18 @@ Set<String> relativeCarrierKeys(AssetRecord record, AlbumKeys? keys) => {
 bool isAdopted(AssetRecord record) =>
     record.localId.startsWith('manual:vault-');
 
+/// The names the carrier an adopted photo came from can have. Its row is
+/// named after that carrier, so this holds wherever the row has gone since.
+Iterable<String> adoptedCarrierKeys(String localId) {
+  const prefix = 'manual:vault-';
+  if (!localId.startsWith(prefix)) return const [];
+  final name = localId.substring(prefix.length);
+  return [
+    for (final extension in const ['.jpg', '.mov', '.mp4'])
+      vaultObjectKey('originals', '$name$extension'),
+  ];
+}
+
 /// [relativeCarrierKeys] as carrier deletes, one per bucket, or naming no
 /// bucket when none can be read.
 List<PendingDelete> carrierTasksFor(
@@ -391,14 +403,20 @@ String? _relative(String? key) {
 /// The carriers [keys]' album may still hold of photos now kept under
 /// another tag than [tag], by [carrierIdentity]: an additive move leaves
 /// them in the buckets, and the album must not show them as photos only
-/// the bucket has. With them, every [RetiredCarriers] one. Worked out off
-/// the UI isolate, one keyed hash per hidden row.
+/// the bucket has. With them, every [RetiredCarriers] one, and the carrier
+/// each adopted photo now elsewhere came from ([adoptedCarrierKeys]): shown,
+/// it would be a grey tile that can neither download nor move. Worked out
+/// off the UI isolate, one keyed hash per hidden row.
 Future<Set<String>> supersededCarrierKeys(
   AssetRecordStore store,
   String tag,
   AlbumKeys keys,
 ) async {
-  final retired = await RetiredCarriers(store).all();
+  final retired = {
+    ...await RetiredCarriers(store).all(),
+    for (final id in await store.adoptedIdsOutside(tag))
+      ...adoptedCarrierKeys(id).map(carrierIdentity),
+  };
   final elsewhere = [
     for (final r in await store.hiddenRecords())
       if (r.passcodeHash != tag) r,

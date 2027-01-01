@@ -3600,6 +3600,22 @@ class AssetRecordStore {
     return rows.map(_fromRow).toList();
   }
 
+  /// Photos adopted from a carrier (`manual:vault-<carrier name>`) that are
+  /// no longer behind [tag]: in another hidden folder, or un-hidden.
+  Future<List<String>> adoptedIdsOutside(String tag) async {
+    final db = await _open();
+    final rows = await db.query(
+      _table,
+      columns: ['local_id'],
+      // A range on the primary key: every id starting `manual:vault-`.
+      where:
+          "local_id >= 'manual:vault-' AND local_id < 'manual:vault.' "
+          'AND (passcode_hash IS NULL OR passcode_hash <> ?)',
+      whereArgs: [tag],
+    );
+    return [for (final row in rows) row['local_id'] as String];
+  }
+
   /// Points [localId] at its file's new home. [heldName] is the name it had
   /// before hiding, kept for the way back; [clearHeld] forgets it.
   Future<void> moveSourcePath(

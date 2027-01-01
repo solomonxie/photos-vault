@@ -214,6 +214,10 @@ second verb.
   before the tap.
 - **The badge goes on the exception, not the rule.** Only bucket-only tiles
   are marked, so the marked ones answer "what would I have to wait for".
+- **Bucket-only photos come down by themselves while the album is open**,
+  newest first, one at a time. The line under each says where it is: moving
+  blue is coming down, still blue is in line (or waiting for Wi-Fi), dashed
+  red failed and is tried again next time the album opens.
 - **Freeing is refused per photo when the bucket cannot be shown to have it**,
   and the result says how many were left behind and why. Freeing space must
   never be how a hidden photo stops existing.

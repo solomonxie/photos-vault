@@ -1372,6 +1372,13 @@ class FakeAssetRecordStore implements AssetRecordStore {
   ];
 
   @override
+  Future<List<String>> adoptedIdsOutside(String tag) async => [
+    for (final r in _records.values)
+      if (r.localId.startsWith('manual:vault-') && r.passcodeHash != tag)
+        r.localId,
+  ];
+
+  @override
   Future<Set<String>> hiddenIds() async => {
     for (final r in _records.values)
       if (r.passcodeHash != null) r.localId,
