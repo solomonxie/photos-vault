@@ -19,20 +19,20 @@ different long-press action set — never a new tier to learn.
  ⇒ Delete this album?  The photos and videos inside stay in your library.
 ```
 
-## Notes  `lib/viewer/album_notes.dart` · `notes_screen.dart`
+## Notes  `lib/viewer/album_notes.dart` · `note_editor.dart`
 
 Under the grid of an album, a hidden album, Favorites and a group.
 
 ```
- NOTES  24                              ⊕      ‹       Notes       ⊕
- ┌──────────────────────────────────────┐      🔍 Search Notes
- │ Ring receipt                         │      DECEMBER
- │ Dec 28  Bought at Lumière, order…    │      ┌──────────────────────┐
- ├──────────────────────────────────────┤      │ title / date + rest  │
- │ … newest three                       │      └──────────────────────┘
- ├──────────────────────────────────────┤      tap ▸ read, edit, open links
- │ See All 24 Notes                   ›  │ ───▸ swipe left ▸ Delete ! (asks)
+ NOTES  24                              ⊕
+ 🔍 Search Notes                            from 6 notes; opens every match
+ December  6                            ⌄   newest months open until 8 show
+ ┌──────────────────────────────────────┐
+ │ text, up to six lines, links tappable│   tap ▸ read, edit, delete
+ │ Dec 30, 2026 9:41 PM                 │
  └──────────────────────────────────────┘
+ November  5                            ›   tap ▸ opens in place
+ Earlier in 2026  9                     ›   past four months: by year
 ```
 
 ## Favorites · group (place) · Recently Deleted
